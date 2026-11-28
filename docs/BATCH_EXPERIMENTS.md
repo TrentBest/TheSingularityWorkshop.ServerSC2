@@ -142,3 +142,18 @@ The opt-in `tools/sc2-probe` race-match mode now has a separately bounded progre
 The SC2 protocol's single-step mode advances only when players issue Step requests. Realtime mode advances automatically at the documented faster game speed; it is not used by this diagnostic. There is no separate Start request in this flow: CreateGame/JoinGame establish the game, then Step advances single-step simulation.
 
 This is still a fake-transport-tested diagnostic until run against the pinned local SC2 installation and map. A passing CI test proves request construction, exchange ordering, boundedness, evidence persistence, and the monotonicity gate—not that a real SC2 binary accepts the topology or progresses successfully. The next live proof must retain the exact SC2 build, map digest, command lines, and progression manifest.
+
+## Production runtime integration audit (2026-11-28)
+
+A follow-up source audit compared the existing process-plan/evidence contracts with the concrete ServerApp host factory and process runtime. The contracts are further along than the production wiring:
+
+- `Sc2MatchProcessPlan.Create` builds an observer-first plan with one observer client plus participant clients, and keeps CreateGame authority on Participant A. It is a validated data plan only; the concrete `Sc2GameSessionHostFactory` does not consume it.
+- `Sc2GameSessionHostFactory` explicitly rejects profiles whose maximum participant count is not exactly two.
+- `Sc2ProcessSessionRuntime.ValidateLaunch` also requires exactly two participants. Its current launch path starts two SC2 processes and two SingularityBot runners. The observer process is not started or attached.
+- Runner `SC2_JOINED` output is used as a readiness/player-ID acknowledgement. Runner `SC2_RESULT` output is retained as diagnostics and is not authoritative.
+- `Sc2MatchEvidence` and `Sc2MatchEvidenceValidator` already define and validate assignment-bound observer terminal results plus replay metadata/digest evidence. However, the production process runtime has no evidence producer/source wired into its session lifecycle.
+- `Sc2ProcessSessionRuntime.GetStatusAsync` currently evaluates `Sc2MatchCompletionGate` with `evidence: null`. Therefore the production runtime cannot transition a healthy match to `Completed`; it remains `Running` until an explicit stop, while runner/process failures can still fail the session. This is intentionally fail-closed, but it is not a functioning completed-match path.
+
+This corrects the implementation boundary for the next milestone. Do not add a second evidence schema or weaken the gate. The next work belongs to the authoritative-result/replay workstream (issue #1): implement and test the observer process/session lifecycle and a host-owned evidence producer, then inject only a validator-created passing evidence result into the completion gate. Keep the candidate three-client topology explicitly unproven until a live run on the pinned SC2 installation establishes observer join, participant correlation, terminal observation, replay save, ReplayInfo cross-check, and cleanup.
+
+The current two-player runner path remains useful for bootstrap and launch-contract work, but it must not be described as a completed match host or a batch-experiment worker. A batch scheduler should be layered on the completed, evidence-producing match host rather than schedule sessions that can never produce a terminal completion result.
