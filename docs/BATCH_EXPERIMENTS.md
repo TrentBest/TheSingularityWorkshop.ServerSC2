@@ -128,3 +128,17 @@ A source audit of `tools/sc2-probe/sc2_probe.py` on `development` confirms the c
 This changes the correct first implementation step: **do not add an apparent time-series schema on top of this snapshot and call it match telemetry.** First establish a supported, evidence-backed match-driving lifecycle (Start/Step or a verified real-time mode), identify the authoritative observer connection and safe polling cadence, and capture a genuine progression from initial state through terminal state. Only then should periodic samples be added.
 
 The current snapshot is still useful as a protocol/bootstrap diagnostic and a source for validating field extraction. It must be labelled as a setup snapshot, not an opener performance sample. The next proof should show at least two observations with strictly increasing game-loop values from the same observer session, with the corresponding request/response evidence retained. A later proof must separately establish terminal status, player results, replay save/metadata, and cleanup; none is implied by the snapshot.
+
+## Protocol progression diagnostic
+
+The opt-in `tools/sc2-probe` race-match mode now has a separately bounded progression check:
+
+- `--progression-steps N` is explicit and accepts 2 through 1,000 steps; the default remains disabled.
+- This mode is limited to the existing single-participant-versus-SC2-Computer diagnostic. It is not a two-bot stepping implementation.
+- The participant probe sends one `RequestStep(count=1)` per iteration. The independent observer requests a fog-respecting observation after each step.
+- The evidence manifest retains the ordered protobuf request/response exchanges, per-step simulation-loop acknowledgements, observer game-loop samples, and a fail-closed strictly-increasing progression gate.
+- The record explicitly says that SingularityBot was not launched and no bot actions were issued. It proves protocol progression only, not strategy execution or opener performance.
+
+The SC2 protocol's single-step mode advances only when players issue Step requests. Realtime mode advances automatically at the documented faster game speed; it is not used by this diagnostic. There is no separate Start request in this flow: CreateGame/JoinGame establish the game, then Step advances single-step simulation.
+
+This is still a fake-transport-tested diagnostic until run against the pinned local SC2 installation and map. A passing CI test proves request construction, exchange ordering, boundedness, evidence persistence, and the monotonicity gate—not that a real SC2 binary accepts the topology or progresses successfully. The next live proof must retain the exact SC2 build, map digest, command lines, and progression manifest.
