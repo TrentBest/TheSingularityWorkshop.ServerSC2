@@ -1078,7 +1078,13 @@ def run_probe(config: ProbeConfig) -> int:
                         manifest=manifest,
                         manifest_path=config.output_dir / "evidence.json",
                     )
-                manifest["status"] = "live-race-match-setup-captured" if config.race_match else "live-post-join-capture-passed"
+                manifest["status"] = (
+                    "live-race-match-progression-captured"
+                    if config.race_match and config.progression_steps
+                    else "live-race-match-setup-captured"
+                    if config.race_match
+                    else "live-post-join-capture-passed"
+                )
             finally:
                 for connection in live_connections.values():
                     connection.close()
