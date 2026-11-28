@@ -157,3 +157,16 @@ A follow-up source audit compared the existing process-plan/evidence contracts w
 This corrects the implementation boundary for the next milestone. Do not add a second evidence schema or weaken the gate. The next work belongs to the authoritative-result/replay workstream (issue #1): implement and test the observer process/session lifecycle and a host-owned evidence producer, then inject only a validator-created passing evidence result into the completion gate. Keep the candidate three-client topology explicitly unproven until a live run on the pinned SC2 installation establishes observer join, participant correlation, terminal observation, replay save, ReplayInfo cross-check, and cleanup.
 
 The current two-player runner path remains useful for bootstrap and launch-contract work, but it must not be described as a completed match host or a batch-experiment worker. A batch scheduler should be layered on the completed, evidence-producing match host rather than schedule sessions that can never produce a terminal completion result.
+
+
+### Isolated evidence adapters: verified scope
+
+The repository also contains two focused Python modules and fake-protobuf tests that sit between the protocol probe and a future evidence producer:
+
+- `tools/sc2-probe/sc2_observer_evidence.py` normalizes SC2 Observation terminal results and ReplayInfo player metadata into the evidence validators.
+- `tools/sc2-probe/sc2_evidence_capture.py` validates exact decisive player-result sets, atomically persists bounded replay bytes with SHA-256, and cross-checks replay map, game version, and player results.
+- `test_sc2_observer_evidence.py` and `test_sc2_evidence_capture.py` exercise those adapters and failure cases with fake protobuf-shaped messages and local byte fixtures.
+
+These are valuable tested primitives, but they do **not** yet constitute a transport or lifecycle integration. The current `sc2_probe.py` does not call them, does not issue `RequestSaveReplay` or `RequestReplayInfo`, and does not poll a match to `Status.Ended` before capture. They also do not create the C# `Sc2MatchEvidence` envelope or bind a validator-created result into `Sc2ProcessSessionRuntime`. Consequently, the prior production-runtime audit remains correct; its wording should be read as “no integrated evidence producer,” not “no evidence-related code exists.”
+
+The next implementation slice should connect the actual observer WebSocket transport to these tested adapters, while keeping large replay payloads out of JSON protocol manifests (record bounded metadata and digests instead). After that, bind the resulting evidence to the immutable ServerApp assignment and existing C# validator/gate. Fake transport tests remain distinct from live SC2 topology proof.
