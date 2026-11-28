@@ -920,6 +920,7 @@ def run_probe(config: ProbeConfig) -> int:
             "computer_race": config.computer_race,
             "computer_difficulty": config.computer_difficulty,
             "computer_ai_build": config.computer_ai_build,
+            "progression_steps": config.progression_steps,
             "observed_player_id": config.observed_player_id,
             "player_races": config.player_races,
             "shared_port_set_layout": config.port_set,
