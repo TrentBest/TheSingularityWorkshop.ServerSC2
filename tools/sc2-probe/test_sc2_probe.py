@@ -8,7 +8,8 @@ from sc2_probe import (
     ProbeConfig, build_create_game_request, build_join_game_request,
     exchange_protocol, evaluate_setup_response, evaluate_version_gate, perform_setup_exchange,
     run_participant_hosted_setup_sequence, run_single_bot_computer_setup_sequence,
-    run_probe, capture_post_join_observations, cleanup_processes,
+    run_probe, capture_post_join_observations, capture_single_player_progression,
+    build_step_request, cleanup_processes,
     parse_args, parse_port_pair, validate_config,
 )
 
@@ -498,6 +499,10 @@ class ProbePreflightTests(unittest.TestCase):
         self.assertFalse(parse_args([]).setup_sequence)
         self.assertTrue(parse_args(["--setup-sequence"]).setup_sequence)
 
+    def test_progression_steps_are_explicitly_opt_in(self):
+        self.assertEqual(parse_args([]).progression_steps, 0)
+        self.assertEqual(parse_args(["--progression-steps", "8"]).progression_steps, 8)
+
     def test_race_match_cli_requires_explicit_opponent_inputs(self):
         args = parse_args([
             "--race-match", "--bot-race", "1", "--computer-race", "2",
@@ -788,6 +793,101 @@ class SingleBotComputerSetupSequenceTests(unittest.TestCase):
             self.assertEqual(len(saved["protocol_exchanges"]), 1)
             self.assertEqual(len(bot.sent), 0)
 
+
+
+class SinglePlayerProgressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from s2clientprotocol import sc2api_pb2
+        cls.protocol = sc2api_pb2
+
+    def test_step_request_is_bounded_and_sets_count(self):
+        request = build_step_request(self.protocol, 3)
+        self.assertEqual(request.WhichOneof("request"), "step")
+        self.assertEqual(request.step.count, 3)
+        for count in (0, 1001):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                build_step_request(self.protocol, count)
+
+    def test_observer_records_strictly_increasing_game_loops(self):
+        def response(kind, game_loop=None):
+            item = self.protocol.Response()
+            if kind == "step":
+                item.step.simulation_loop = game_loop
+            else:
+                observation = item.observation.observation
+                observation.game_loop = game_loop
+                observation.raw_data.SetInParent()
+            return item.SerializeToString()
+
+        player = QueuedFakeSocket([response("step", 1), response("step", 2)])
+        observer = QueuedFakeSocket([
+            response("observation", 1), response("observation", 2),
+        ])
+        manifest = {"protocol_exchanges": [], "gates": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            result = capture_single_player_progression(
+                {"observer": observer, "player-1": player}, self.protocol,
+                steps=2, timeout=2.0, manifest=manifest,
+                manifest_path=Path(directory) / "evidence.json",
+            )
+            self.assertTrue(result["passed"])
+            self.assertTrue(result["monotonic_game_loop_progression"])
+            self.assertEqual([x["game_loop"] for x in result["samples"]], [1, 2])
+            self.assertFalse(result["singularitybot_runner_launched"])
+            self.assertFalse(result["bot_actions_issued"])
+            self.assertEqual(len(player.sent), 2)
+            self.assertEqual(len(observer.sent), 2)
+            for payload in player.sent:
+                request = self.protocol.Request()
+                request.ParseFromString(payload)
+                self.assertEqual(request.WhichOneof("request"), "step")
+                self.assertEqual(request.step.count, 1)
+            persisted = json.loads((Path(directory) / "evidence.json").read_text(encoding="utf-8"))
+            self.assertTrue(persisted["gates"]["progression_capture"]["passed"])
+            self.assertEqual(len(persisted["protocol_exchanges"]), 4)
+
+    def test_non_increasing_observer_samples_fail_closed(self):
+        def response(kind, game_loop):
+            item = self.protocol.Response()
+            if kind == "step":
+                item.step.simulation_loop = game_loop
+            else:
+                item.observation.observation.game_loop = game_loop
+                item.observation.observation.raw_data.SetInParent()
+            return item.SerializeToString()
+
+        player = QueuedFakeSocket([response("step", 4), response("step", 5)])
+        observer = QueuedFakeSocket([
+            response("observation", 4), response("observation", 4),
+        ])
+        manifest = {"protocol_exchanges": [], "gates": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "strictly increase"):
+                capture_single_player_progression(
+                    {"observer": observer, "player-1": player}, self.protocol,
+                    steps=2, timeout=2.0, manifest=manifest,
+                    manifest_path=Path(directory) / "evidence.json",
+                )
+            self.assertFalse(manifest["gates"]["progression_capture"]["passed"])
+            self.assertEqual(len(manifest["protocol_exchanges"]), 4)
+
+    def test_progression_requires_two_bounded_steps_and_exact_roles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = {"protocol_exchanges": [], "gates": {}}
+            path = Path(directory) / "evidence.json"
+            for steps in (1, 1001):
+                with self.subTest(steps=steps), self.assertRaises(ValueError):
+                    capture_single_player_progression(
+                        {"observer": QueuedFakeSocket([]), "player-1": QueuedFakeSocket([])},
+                        self.protocol, steps=steps, timeout=2.0,
+                        manifest=manifest, manifest_path=path,
+                    )
+            with self.assertRaises(ValueError):
+                capture_single_player_progression(
+                    {"observer": QueuedFakeSocket([])}, self.protocol,
+                    steps=2, timeout=2.0, manifest=manifest, manifest_path=path,
+                )
 
 
 class PostJoinObservationCaptureTests(unittest.TestCase):
