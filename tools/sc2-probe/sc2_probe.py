@@ -38,6 +38,7 @@ class ProbeConfig:
     computer_race: int | None = None
     computer_difficulty: int | None = None
     computer_ai_build: int | None = None
+    progression_steps: int = 0
 
 
 def utc_now() -> str:
@@ -58,6 +59,12 @@ def validate_config(config: ProbeConfig) -> list[str]:
         errors.append("Base port must be between 1024 and 65532")
     if config.startup_timeout <= 0 or config.shutdown_timeout <= 0:
         errors.append("Startup and shutdown timeouts must be positive")
+    if config.progression_steps < 0:
+        errors.append("Progression steps cannot be negative")
+    if config.progression_steps and not config.race_match:
+        errors.append("Progression capture is available only in explicit race-match mode")
+    if config.progression_steps == 1:
+        errors.append("Progression capture requires at least two steps to prove monotonic advancement")
     if config.race_match:
         if not config.setup_sequence:
             errors.append("Race-match mode requires the opt-in setup sequence")
@@ -450,6 +457,122 @@ def run_single_bot_computer_setup_sequence(
     sequence["completed_utc"] = utc_now()
     write_manifest(manifest_path, manifest)
     return sequence
+
+
+def build_step_request(sc2api_pb2: Any, count: int = 1) -> Any:
+    """Build a bounded single-step request; realtime games advance automatically."""
+    if not 1 <= count <= 1000:
+        raise ValueError("Step count must be between 1 and 1000 game loops")
+    request = sc2api_pb2.Request()
+    request.step.count = count
+    return request
+
+
+def capture_single_player_progression(
+    connections: dict[str, Any],
+    sc2api_pb2: Any,
+    *,
+    steps: int,
+    timeout: float,
+    manifest: dict[str, Any],
+    manifest_path: Path,
+) -> dict[str, Any]:
+    """Advance a bot-vs-Computer diagnostic and sample it from the neutral observer.
+
+    The participant is a protocol probe, not SingularityBot. No bot actions are issued.
+    The participant drives RequestStep in single-step mode; the observer only samples.
+    """
+    if set(connections) != {"observer", "player-1"}:
+        raise ValueError("Progression capture requires exactly observer and player-1")
+    if not 2 <= steps <= 1000:
+        raise ValueError("Progression capture requires 2..1000 bounded steps")
+    if timeout <= 0:
+        raise ValueError("Progression exchange timeout must be positive")
+
+    capture: dict[str, Any] = {
+        "schema_version": 1,
+        "mode": "single-step-bot-vs-computer-protocol-diagnostic",
+        "singularitybot_runner_launched": False,
+        "bot_actions_issued": False,
+        "step_count_requested": steps,
+        "samples": [],
+        "monotonic_game_loop_progression": False,
+        "passed": False,
+    }
+    manifest["progression_capture"] = capture
+    write_manifest(manifest_path, manifest)
+
+    for ordinal in range(1, steps + 1):
+        step_request = build_step_request(sc2api_pb2, 1)
+        step_response, step_event = exchange_protocol(
+            connections["player-1"], step_request, sc2api_pb2.Response(),
+            "step", timeout,
+        )
+        step_event.update({"role": "player-1", "gate": "progression_step", "ordinal": ordinal})
+        manifest.setdefault("protocol_exchanges", []).append(step_event)
+        step_gate = evaluate_setup_response(step_response, "step")
+        step_gate["simulation_loop"] = (
+            int(step_response.step.simulation_loop)
+            if step_response.HasField("step") and step_response.step.HasField("simulation_loop")
+            else None
+        )
+        manifest.setdefault("gates", {})[f"progression_step_{ordinal}"] = step_gate
+        write_manifest(manifest_path, manifest)
+        if not step_gate["passed"]:
+            raise RuntimeError(f"SC2 progression step {ordinal} failed")
+
+        observation_request = sc2api_pb2.Request()
+        observation_request.observation.disable_fog = False
+        observation_response, observation_event = exchange_protocol(
+            connections["observer"], observation_request, sc2api_pb2.Response(),
+            "observation", timeout,
+        )
+        observation_event.update({"role": "observer", "gate": "progression_observation", "ordinal": ordinal})
+        manifest.setdefault("protocol_exchanges", []).append(observation_event)
+        observation_gate = evaluate_setup_response(observation_response, "observation")
+        if not observation_gate["passed"]:
+            manifest.setdefault("gates", {})[f"progression_observation_{ordinal}"] = observation_gate
+            write_manifest(manifest_path, manifest)
+            raise RuntimeError(f"Observer progression observation {ordinal} failed")
+        sample = summarize_observation(observation_response)
+        if not sample["raw_data_present"] or sample["game_loop"] is None:
+            raise RuntimeError(f"Observer progression observation {ordinal} lacks raw data or game-loop value")
+        capture["samples"].append({
+            "ordinal": ordinal,
+            "game_loop": int(sample["game_loop"]),
+            "unit_count": sample["unit_count"],
+            "player_result_count": sample["player_result_count"],
+            "observed_utc": observation_event["received_utc"],
+        })
+        observation_gate["summary"] = {
+            "game_loop": sample["game_loop"],
+            "unit_count": sample["unit_count"],
+            "player_result_count": sample["player_result_count"],
+            "raw_data_present": sample["raw_data_present"],
+        }
+        manifest.setdefault("gates", {})[f"progression_observation_{ordinal}"] = observation_gate
+        write_manifest(manifest_path, manifest)
+        if observation_response.HasField("status") and observation_response.status == sc2api_pb2.Ended:
+            capture["ended_during_capture"] = True
+            break
+
+    loops = [sample["game_loop"] for sample in capture["samples"]]
+    strictly_increasing = len(loops) >= 2 and all(
+        current > previous for previous, current in zip(loops, loops[1:])
+    )
+    capture["monotonic_game_loop_progression"] = strictly_increasing
+    capture["passed"] = strictly_increasing
+    capture["completed_utc"] = utc_now()
+    manifest.setdefault("gates", {})["progression_capture"] = {
+        "passed": strictly_increasing,
+        "sample_count": len(loops),
+        "game_loops": loops,
+        "strictly_increasing": strictly_increasing,
+    }
+    write_manifest(manifest_path, manifest)
+    if not strictly_increasing:
+        raise RuntimeError("SC2 progression gate failed: observer game-loop samples did not strictly increase")
+    return capture
 
 
 def summarize_game_info(response: Any) -> dict[str, Any]:
@@ -947,6 +1070,14 @@ def run_probe(config: ProbeConfig) -> int:
                     roles=process_roles,
                 )
                 manifest["gates"]["post_join_capture"] = {"attempted": True, "passed": True}
+                if config.progression_steps:
+                    capture_single_player_progression(
+                        live_connections, sc2api_pb2,
+                        steps=config.progression_steps,
+                        timeout=min(10.0, config.startup_timeout),
+                        manifest=manifest,
+                        manifest_path=config.output_dir / "evidence.json",
+                    )
                 manifest["status"] = "live-race-match-setup-captured" if config.race_match else "live-post-join-capture-passed"
             finally:
                 for connection in live_connections.values():
@@ -993,6 +1124,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--computer-race", type=int, help="Explicit SC2 race enum for the Computer opponent")
     parser.add_argument("--computer-difficulty", type=int, help="Explicit SC2 Computer difficulty enum")
     parser.add_argument("--computer-ai-build", type=int, help="Optional SC2 Computer AI build enum")
+    parser.add_argument("--progression-steps", type=int, default=0, help="Opt in to bounded observer-verified single-step progression (race-match only; minimum 2)")
     parser.add_argument("--observed-player-id", "--observer-player-id", dest="observed_player_id", type=int, help="Player ID whose perspective the observer joins")
     parser.add_argument("--player-1-race", type=int)
     parser.add_argument("--player-2-race", type=int)
@@ -1082,6 +1214,7 @@ def main(argv: list[str] | None = None) -> int:
         computer_race=args.computer_race,
         computer_difficulty=args.computer_difficulty,
         computer_ai_build=args.computer_ai_build,
+        progression_steps=args.progression_steps,
         observed_player_id=args.observed_player_id,
         player_races=player_races,
         port_set=port_set,
