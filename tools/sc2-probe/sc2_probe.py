@@ -77,8 +77,8 @@ def validate_config(config: ProbeConfig) -> list[str]:
         if config.computer_difficulty is None:
             errors.append("Race-match mode requires an explicit Computer difficulty")
     elif config.setup_sequence:
-        if config.observed_player_id is None or not 0 <= config.observed_player_id <= 0xFFFFFFFF:
-            errors.append("Setup sequence requires an explicit uint32 observed player ID")
+        if config.observed_player_id is not None and not 0 <= config.observed_player_id <= 0xFFFFFFFF:
+            errors.append("Expected observer target ID must fit uint32")
         if config.player_races is None or set(config.player_races) != {"player-1", "player-2"}:
             errors.append("Setup sequence requires explicit races for both players")
     if config.setup_sequence and config.port_set is None:
@@ -249,7 +249,7 @@ def run_participant_hosted_setup_sequence(
     sc2api_pb2: Any,
     *,
     map_path: str,
-    observed_player_id: int,
+    observed_player_id: int | None,
     player_races: dict[str, int],
     port_set: dict[str, Any],
     timeout: float,
@@ -284,7 +284,8 @@ def run_participant_hosted_setup_sequence(
         "steps": steps,
         "inputs": {
             "map_path": map_path,
-            "observed_player_id": observed_player_id,
+            "expected_observed_player_id": observed_player_id,
+            "observed_player_id": None,
             "player_races": dict(player_races),
             "shared_port_set_layout": {
                 "server_ports": list(port_set["server_ports"]),
@@ -316,8 +317,50 @@ def run_participant_hosted_setup_sequence(
                 manifest=manifest, manifest_path=manifest_path,
             )
 
+        player_ids = {
+            role_labels[role]: manifest["gates"][f"setup_{role}_join"]["join_player_id"]
+            for role in player_roles
+        }
+        participant_a_id = player_ids["participant-a"]
+        participant_b_id = player_ids["participant-b"]
+        distinct_player_ids = (
+            participant_a_id is not None
+            and participant_b_id is not None
+            and participant_a_id != participant_b_id
+        )
+        if not distinct_player_ids:
+            identity_gate = {
+                "passed": False,
+                "player_ids": player_ids,
+                "distinct_player_ids": False,
+                "expected_observed_player_id": observed_player_id,
+                "derived_observed_player_id": participant_a_id,
+                "observed_player_id_semantics_validated": False,
+                "observer_join_acknowledged": False,
+            }
+            manifest.setdefault("gates", {})["setup_player_identity"] = identity_gate
+            write_manifest(manifest_path, manifest)
+            raise RuntimeError("SC2 player identity gate failed: missing or duplicate participant player IDs")
+        if observed_player_id is not None and observed_player_id != participant_a_id:
+            identity_gate = {
+                "passed": False,
+                "player_ids": player_ids,
+                "distinct_player_ids": True,
+                "expected_observed_player_id": observed_player_id,
+                "derived_observed_player_id": participant_a_id,
+                "observed_player_id_semantics_validated": False,
+                "observer_join_acknowledged": False,
+            }
+            manifest.setdefault("gates", {})["setup_player_identity"] = identity_gate
+            write_manifest(manifest_path, manifest)
+            raise RuntimeError(
+                "Observer target mismatch: configured expected player ID does not match Participant A JoinGame acknowledgement"
+            )
+
+        observer_target_id = int(participant_a_id)
+        manifest["setup_sequence"]["inputs"]["observed_player_id"] = observer_target_id
         observer_request = build_join_game_request(
-            sc2api_pb2, observed_player_id=observed_player_id
+            sc2api_pb2, observed_player_id=observer_target_id
         )
         perform_setup_exchange(
             connections["observer"], observer_request, sc2api_pb2.Response(),
@@ -325,17 +368,13 @@ def run_participant_hosted_setup_sequence(
             manifest=manifest, manifest_path=manifest_path,
         )
 
-        player_ids = {
-            role_labels[role]: manifest["gates"][f"setup_{role}_join"]["join_player_id"]
-            for role in player_roles
-        }
-        distinct_player_ids = player_ids["participant-a"] != player_ids["participant-b"]
         identity_gate = {
-            "passed": distinct_player_ids,
+            "passed": manifest["gates"]["setup_observer_join"]["passed"],
             "player_ids": player_ids,
-            "distinct_player_ids": distinct_player_ids,
-            "requested_observed_player_id": observed_player_id,
-            "observed_player_id_semantics_validated": False,
+            "distinct_player_ids": True,
+            "expected_observed_player_id": observed_player_id,
+            "derived_observed_player_id": observer_target_id,
+            "observed_player_id_semantics_validated": True,
             "observer_join_acknowledged": manifest["gates"]["setup_observer_join"]["passed"],
         }
         manifest.setdefault("gates", {})["setup_player_identity"] = identity_gate
@@ -1132,7 +1171,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--computer-difficulty", type=int, help="Explicit SC2 Computer difficulty enum")
     parser.add_argument("--computer-ai-build", type=int, help="Optional SC2 Computer AI build enum")
     parser.add_argument("--progression-steps", type=int, default=0, help="Opt in to bounded observer-verified single-step progression (race-match only; minimum 2)")
-    parser.add_argument("--observed-player-id", "--observer-player-id", dest="observed_player_id", type=int, help="Player ID whose perspective the observer joins")
+    parser.add_argument("--observed-player-id", "--observer-player-id", dest="observed_player_id", type=int, help="Optional expected Participant A player ID; the observer target is derived from JoinGame")
     parser.add_argument("--player-1-race", type=int)
     parser.add_argument("--player-2-race", type=int)
     parser.add_argument("--server-ports", help="Shared explicit game_port,base_port pair passed to both player joins")
@@ -1180,7 +1219,6 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     elif args.setup_sequence:
         setup_required = {
-            "--observed-player-id": args.observed_player_id,
             "--player-1-race": args.player_1_race,
             "--player-2-race": args.player_2_race,
             "--server-ports": args.server_ports,
