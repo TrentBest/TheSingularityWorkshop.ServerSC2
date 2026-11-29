@@ -183,3 +183,21 @@ The probe now has a separate `tools/sc2-probe/sc2_observer_capture.py` helper th
 - returns replay metadata/digest only; raw replay bytes are not placed in a JSON manifest.
 
 Fake-transport tests cover progression to Ended, timeout, and oversized replay rejection. This closes the Python probe's transport-to-adapter gap as a reusable helper, but it is **not yet called by `run_probe`**, does not construct the C# `Sc2MatchEvidence` envelope, and is not wired into the production C# host/completion gate. It is not live-SC2 proof. The issue #1 workstream still owns integration into the real match-host lifecycle and assignment-bound C# validation.
+
+
+### Participant-hosted observer bootstrap topology
+
+The existing opt-in three-process setup path is the closest protocol-level match to the production target. It launches independent SC2 clients for `observer`, `player-1` (Participant A), and `player-2` (Participant B), each with its own loopback listener. It then performs the following ordered exchanges:
+
+1. Participant A sends `CreateGame` for exactly two participant slots.
+2. Participant A sends `JoinGame` as a participant using the shared explicit multiplayer `PortSet`.
+3. Participant B sends `JoinGame` as a participant using the same `PortSet`.
+4. The observer joins last using `observed_player_id`.
+
+The observer target is now derived from Participant A's actual `JoinGame` acknowledgement. An optional `--observed-player-id` is only an assertion against that acknowledged ID; it is not used to guess or select a player. Missing/duplicate participant IDs or a mismatched assertion fail before the observer join. This removes a dangerous ambiguity in the earlier probe, which accepted a caller-supplied observer target without proving that it referred to Participant A.
+
+The shared PortSet is still an explicit test input. Listener ports and multiplayer server/client port pairs are separately validated for overlap. A successful fake-transport test establishes request ordering and identity binding only; it does not prove that a specific installed SC2 build accepts the PortSet or that `AcolyteLE.SC2Map` supports this topology.
+
+SingularityBot's Windows setup contract supplies the environment discovery starting point: read the executable path from `%USERPROFILE%\\Documents\\StarCraft II\\ExecuteInfo.txt`, use that executable's installation directory as the working directory, and resolve `AcolyteLE.SC2Map` beneath the installation's `Maps` directory (including subdirectories). That documentation currently describes a local bot-versus-Computer smoke test, not this two-participant-plus-observer match. The map and observer topology therefore remain subject to a live, version-pinned test.
+
+This bootstrap path is not yet the production C# host, does not launch the SingularityBot runner processes, and does not yet drive the match to terminal state or invoke the replay capture helper. It must not be counted as a completed match or batch worker.
