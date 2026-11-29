@@ -35,6 +35,9 @@ class Request:
         return kind.encode()
 
 
+RESPONSE_QUEUE = []
+
+
 class ProtoResponse:
     def __init__(self, response_type=None, **values):
         self.response_type = response_type
@@ -42,7 +45,8 @@ class ProtoResponse:
         for key, value in values.items():
             setattr(self, key, value)
     def ParseFromString(self, raw):
-        self.response_type = raw.decode()
+        source = RESPONSE_QUEUE.pop(0)
+        self.__dict__.update(source.__dict__)
     def WhichOneof(self, _name):
         return self.response_type
     def HasField(self, name):
@@ -52,6 +56,7 @@ class ProtoResponse:
 class FakeConnection:
     def __init__(self, responses):
         self.responses = list(responses)
+        RESPONSE_QUEUE[:] = self.responses
         self.sent = []
     def settimeout(self, _timeout):
         pass
@@ -60,7 +65,8 @@ class FakeConnection:
     def recv(self):
         if not self.responses:
             raise AssertionError("unexpected extra observer request")
-        return self.responses.pop(0)
+        self.responses.pop(0)
+        return b"fixture-response"
 
 
 class FakeSc2:
