@@ -1,0 +1,162 @@
+"""Fake-transport tests for the observer terminal/replay capture lifecycle."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from sc2_observer_capture import (
+    ObserverCaptureError,
+    capture_observer_terminal_replay,
+)
+
+
+class Payload(SimpleNamespace):
+    def SetInParent(self):
+        self.present = True
+
+
+class Request:
+    def __init__(self):
+        self.observation = Payload(disable_fog=False)
+        self.save_replay = Payload()
+        self.replay_info = Payload(replay_data=b"")
+    def WhichOneof(self, _name):
+        if self.save_replay.present if hasattr(self.save_replay, "present") else False:
+            return "save_replay"
+        if self.replay_info.replay_data:
+            return "replay_info"
+        return "observation"
+    def SerializeToString(self):
+        kind = self.WhichOneof("request")
+        if kind == "replay_info":
+            return b"replay_info:" + self.replay_info.replay_data
+        return kind.encode()
+
+
+class ProtoResponse:
+    def __init__(self, response_type=None, **values):
+        self.response_type = response_type
+        self.error = []
+        for key, value in values.items():
+            setattr(self, key, value)
+    def ParseFromString(self, raw):
+        self.response_type = raw.decode()
+    def WhichOneof(self, _name):
+        return self.response_type
+    def HasField(self, name):
+        return getattr(self, name, None) is not None
+
+
+class FakeConnection:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.sent = []
+    def settimeout(self, _timeout):
+        pass
+    def send_binary(self, payload):
+        self.sent.append(payload)
+    def recv(self):
+        if not self.responses:
+            raise AssertionError("unexpected extra observer request")
+        return self.responses.pop(0)
+
+
+class FakeSc2:
+    Request = Request
+    Response = ProtoResponse
+
+
+def observation(status, results=None):
+    rows = [
+        SimpleNamespace(
+            player_id=player_id, result=result,
+            HasField=lambda field, p=player_id, r=result: p is not None if field == "player_id" else r is not None,
+        )
+        for player_id, result in (results or [])
+    ]
+    payload = SimpleNamespace(player_result=rows)
+    return ProtoResponse("observation", status=status, observation=payload)
+
+
+def replay_info():
+    entries = []
+    for player_id, result in ((1, 1), (2, 2)):
+        player = SimpleNamespace(player_id=player_id, HasField=lambda field, p=player_id: p is not None)
+        outcome = SimpleNamespace(result=result, HasField=lambda field, r=result: r is not None)
+        entries.append(SimpleNamespace(
+            player_info=player, player_result=outcome,
+            HasField=lambda field: field in ("player_info", "player_result"),
+        ))
+    info = SimpleNamespace(
+        map_name="fixture-map", game_version="5.0.17",
+        player_info=entries,
+        HasField=lambda field: field in ("map_name", "game_version"),
+    )
+    return ProtoResponse("replay_info", replay_info=info)
+
+
+class ObserverCaptureTests(unittest.TestCase):
+    def run_capture(self, responses, **overrides):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "capture.SC2Replay"
+            args = dict(
+                expected_player_ids=[1, 2], expected_map="fixture-map",
+                expected_game_version="5.0.17", ended_status=5,
+                undecided_result=0, accepted_results=[1, 2, 3],
+                replay_path=target, max_replay_bytes=64,
+                timeout_seconds=10, request_timeout=1, poll_interval=0,
+                monotonic=lambda: 0,
+            )
+            args.update(overrides)
+            result = capture_observer_terminal_replay(
+                FakeConnection(responses), FakeSc2, **args
+            )
+            self.assertEqual(target.read_bytes(), b"replay-fixture")
+            return result
+
+    def test_polls_then_captures_and_cross_checks_replay(self):
+        result = self.run_capture([
+            observation(3),
+            observation(5, [(1, 1), (2, 2)]),
+            ProtoResponse("save_replay", save_replay=SimpleNamespace(data=b"replay-fixture")),
+            replay_info(),
+        ])
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["observer_observation_count"], 2)
+        self.assertFalse(result["raw_replay_in_manifest"])
+
+    def test_fails_closed_on_timeout(self):
+        clock = iter([0, 0, 2])
+        connection = FakeConnection([observation(3)])
+        with self.assertRaisesRegex(ObserverCaptureError, "Timed out"):
+            capture_observer_terminal_replay(
+                connection, FakeSc2, expected_player_ids=[1, 2],
+                expected_map="fixture-map", expected_game_version="5.0.17",
+                ended_status=5, undecided_result=0, accepted_results=[1, 2, 3],
+                replay_path=Path("unused.SC2Replay"), timeout_seconds=1,
+                request_timeout=1, poll_interval=0, monotonic=lambda: next(clock),
+                sleep=lambda _delay: None,
+            )
+
+    def test_rejects_oversized_replay_before_persisting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "oversize.SC2Replay"
+            with self.assertRaisesRegex(ObserverCaptureError, "limit"):
+                capture_observer_terminal_replay(
+                    FakeConnection([
+                        observation(5, [(1, 1), (2, 2)]),
+                        ProtoResponse("save_replay", save_replay=SimpleNamespace(data=b"x" * 65)),
+                    ]),
+                    FakeSc2, expected_player_ids=[1, 2], expected_map="fixture-map",
+                    expected_game_version="5.0.17", ended_status=5,
+                    undecided_result=0, accepted_results=[1, 2, 3],
+                    replay_path=target, max_replay_bytes=64,
+                    timeout_seconds=10, request_timeout=1, poll_interval=0,
+                    monotonic=lambda: 0,
+                )
+            self.assertFalse(target.exists())
+
+
+if __await__
