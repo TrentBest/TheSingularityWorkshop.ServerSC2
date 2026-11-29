@@ -340,7 +340,7 @@ def run_participant_hosted_setup_sequence(
             }
             manifest.setdefault("gates", {})["setup_player_identity"] = identity_gate
             write_manifest(manifest_path, manifest)
-            raise RuntimeError("SC2 player identity gate failed: missing or duplicate participant player IDs")
+            raise RuntimeError("SC2 player identity gate failed: duplicate player IDs or missing participant player IDs")
         if observed_player_id is not None and observed_player_id != participant_a_id:
             identity_gate = {
                 "passed": False,
