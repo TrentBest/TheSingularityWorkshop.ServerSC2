@@ -293,7 +293,7 @@ class ParticipantHostedSetupSequenceTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 run_participant_hosted_setup_sequence(
                     connections, self.protocol, map_path="trusted/test.SC2Map",
-                    observed_player_id=0,
+                    observed_player_id=1,
                     player_races={"player-1": self.terran, "player-2": self.zerg},
                     port_set=self.port_set(), timeout=2.0,
                     manifest=manifest, manifest_path=path,
@@ -560,9 +560,9 @@ class ProbePreflightTests(unittest.TestCase):
                 startup_timeout=30, shutdown_timeout=10, setup_sequence=True,
             )
             missing = validate_config(ProbeConfig(**base))
-            self.assertTrue(any("observed player ID" in error for error in missing))
+            self.assertTrue(any("races for both players" in error for error in missing))
             valid = dict(
-                **base, observed_player_id=0,
+                **base, observed_player_id=None,
                 player_races={"player-1": 1, "player-2": 2},
                 port_set={"server_ports": (5100, 5101), "client_ports": ((5102, 5103), (5104, 5105))},
             )
