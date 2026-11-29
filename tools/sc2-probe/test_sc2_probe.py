@@ -216,7 +216,7 @@ class ParticipantHostedSetupSequenceTests(unittest.TestCase):
             path = Path(directory) / "evidence.json"
             result = run_participant_hosted_setup_sequence(
                 connections, self.protocol, map_path="trusted/test.SC2Map",
-                observed_player_id=0,
+                observed_player_id=None,
                 player_races={"player-1": self.terran, "player-2": self.zerg},
                 port_set=self.port_set(), timeout=2.0,
                 manifest=manifest, manifest_path=path,
@@ -239,25 +239,29 @@ class ParticipantHostedSetupSequenceTests(unittest.TestCase):
         self.assertEqual(observer_join.join_game.WhichOneof("participation"), "observed_player_id")
         self.assertEqual(player_one.join_game.server_ports, player_two.join_game.server_ports)
         self.assertEqual(list(player_one.join_game.client_ports), list(player_two.join_game.client_ports))
-        self.assertEqual(saved["setup_sequence"]["inputs"]["observed_player_id"], 0)
+        self.assertEqual(saved["setup_sequence"]["inputs"]["observed_player_id"], 1)
         self.assertEqual(saved["setup_sequence"]["inputs"]["shared_port_set_layout"]["server_ports"], [5002, 5003])
+        self.assertEqual(saved["gates"]["setup_player_identity"]["derived_observed_player_id"], 1)
+        self.assertTrue(saved["gates"]["setup_player_identity"]["observed_player_id_semantics_validated"])
+        observer_join = self.protocol.Request.FromString(connections["observer"].sent[0])
+        self.assertEqual(observer_join.join_game.observed_player_id, 1)
 
-    def test_zero_observed_player_id_is_preserved_as_explicit_observer_input(self):
+    def test_configured_observer_target_must_match_participant_a_join_ack(self):
         connections = self.setup_inputs()
         manifest = {"protocol_exchanges": [], "gates": {}}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "evidence.json"
-            result = run_participant_hosted_setup_sequence(
-                connections, self.protocol, map_path="trusted/test.SC2Map",
-                observed_player_id=0,
-                player_races={"player-1": self.terran, "player-2": self.zerg},
-                port_set=self.port_set(), timeout=2.0,
-                manifest=manifest, manifest_path=path,
-            )
+            with self.assertRaisesRegex(RuntimeError, "Observer target mismatch"):
+                run_participant_hosted_setup_sequence(
+                    connections, self.protocol, map_path="trusted/test.SC2Map",
+                    observed_player_id=0,
+                    player_races={"player-1": self.terran, "player-2": self.zerg},
+                    port_set=self.port_set(), timeout=2.0,
+                    manifest=manifest, manifest_path=path,
+                )
             saved = json.loads(path.read_text(encoding="utf-8"))
-        self.assertTrue(result["passed"])
-        self.assertEqual(saved["gates"]["setup_player_identity"]["requested_observed_player_id"], 0)
-        self.assertFalse(saved["gates"]["setup_player_identity"]["observed_player_id_semantics_validated"])
+        self.assertFalse(saved["gates"]["setup_player_identity"]["passed"])
+        self.assertEqual(len(connections["observer"].sent), 0)
 
     def test_duplicate_player_ids_fail_after_both_player_joins(self):
         connections = self.setup_inputs()
