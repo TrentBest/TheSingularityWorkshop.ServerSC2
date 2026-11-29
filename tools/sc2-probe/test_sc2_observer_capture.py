@@ -165,4 +165,3 @@ class ObserverCaptureTests(unittest.TestCase):
             self.assertFalse(target.exists())
 
 
-if __await__
