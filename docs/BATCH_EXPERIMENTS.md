@@ -170,3 +170,16 @@ The repository also contains two focused Python modules and fake-protobuf tests 
 These are valuable tested primitives, but they do **not** yet constitute a transport or lifecycle integration. The current `sc2_probe.py` does not call them, does not issue `RequestSaveReplay` or `RequestReplayInfo`, and does not poll a match to `Status.Ended` before capture. They also do not create the C# `Sc2MatchEvidence` envelope or bind a validator-created result into `Sc2ProcessSessionRuntime`. Consequently, the prior production-runtime audit remains correct; its wording should be read as “no integrated evidence producer,” not “no evidence-related code exists.”
 
 The next implementation slice should connect the actual observer WebSocket transport to these tested adapters, while keeping large replay payloads out of JSON protocol manifests (record bounded metadata and digests instead). After that, bind the resulting evidence to the immutable ServerApp assignment and existing C# validator/gate. Fake transport tests remain distinct from live SC2 topology proof.
+
+
+### Observer transport capture helper: opt-in probe scope
+
+The probe now has a separate `tools/sc2-probe/sc2_observer_capture.py` helper that exercises the real WebSocket request/response boundary around the isolated evidence adapters. Given an already-joined independent observer connection and exact expected assignment metadata, it:
+
+- polls fog-respecting Observation responses until the observer reports `Status.Ended`, with bounded timeout and cancellation;
+- rejects response-type mismatches, SC2API errors, missing lifecycle status, and incomplete/undecided/unassigned terminal results;
+- requests `SaveReplay`, enforces the configured byte limit before persistence, and atomically writes the replay with a SHA-256 digest;
+- requests `ReplayInfo` using the captured replay bytes and cross-checks map, game version, and player results against the terminal Observation;
+- returns replay metadata/digest only; raw replay bytes are not placed in a JSON manifest.
+
+Fake-transport tests cover progression to Ended, timeout, and oversized replay rejection. This closes the Python probe's transport-to-adapter gap as a reusable helper, but it is **not yet called by `run_probe`**, does not construct the C# `Sc2MatchEvidence` envelope, and is not wired into the production C# host/completion gate. It is not live-SC2 proof. The issue #1 workstream still owns integration into the real match-host lifecycle and assignment-bound C# validation.
