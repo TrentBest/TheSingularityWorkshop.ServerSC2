@@ -41,6 +41,7 @@ var checks = new (string Name, Action Run)[]
     ("replay artifact verifier rejects tampered bytes", ReplayArtifactVerifierRejectsTampering),
     ("replay artifact verifier rejects path traversal and rooted paths", ReplayArtifactVerifierRejectsUnsafePaths),
     ("replay artifact verifier enforces actual byte-size bounds", ReplayArtifactVerifierRejectsOversizedBytes),
+    ("runtime requires an explicit trusted evidence-store root", RuntimeRequiresEvidenceStoreRoot),
     ("host evidence workspaces are isolated and retained for explicit cleanup", EvidenceWorkspacesAreIsolatedAndRetained)
 };
 
@@ -899,6 +900,13 @@ static void AdapterReleasesOnStartupFailure()
     catch (InvalidOperationException exception) when (exception.Message == "synthetic startup failure") { }
     Assert(pool.ActiveLeaseCount == 0, "Startup failure leaked the port lease.");
     adapter.DisposeAsync().AsTask().GetAwaiter().GetResult();
+}
+
+static void RuntimeRequiresEvidenceStoreRoot()
+{
+    var options = ValidRuntimeOptions() with { EvidenceStoreRoot = " " };
+    Assert(options.Validate().Contains("runtime.evidence-store-root.required"),
+        "The production runtime accepted a missing trusted evidence-store root.");
 }
 
 static void EvidenceWorkspacesAreIsolatedAndRetained()
