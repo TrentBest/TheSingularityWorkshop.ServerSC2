@@ -335,8 +335,17 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             p.BotBuild.ContentSha256 is not { Length: 64 } ||
             p.BotBuild.ContentSha256.Any(character => !Uri.IsHexDigit(character))))
             throw new InvalidOperationException("SC2 participant launch data is incomplete or invalid.");
-        if (request.StartPort is < 1 or > 65530)
-            throw new InvalidOperationException("The match-level StartPort cannot reserve its five derived ports.");
+        // The observer-hosted topology reserves one shared port plus two ports
+        // for each of the two participant clients and the independent observer.
+        // Keep this legacy two-participant runtime aligned with Sc2MatchProcessPlan
+        // and Sc2ServerProfile so a future observer cannot collide with a lease.
+        const int observerHostedMultiplayerPortCount = 7;
+        if (request.StartPort < 1 ||
+            request.StartPort > 65535 - observerHostedMultiplayerPortCount + 1)
+            throw new InvalidOperationException("The match-level StartPort cannot reserve the observer and participant multiplayer port block.");
+        var multiplayerPortLast = request.StartPort + observerHostedMultiplayerPortCount - 1;
+        if (request.Participants.Any(p => p.GamePort >= request.StartPort && p.GamePort <= multiplayerPortLast))
+            throw new InvalidOperationException("Participant listener ports cannot overlap the observer and participant multiplayer port block.");
     }
 
     private static Process StartProcess(ProcessStartInfo startInfo)
