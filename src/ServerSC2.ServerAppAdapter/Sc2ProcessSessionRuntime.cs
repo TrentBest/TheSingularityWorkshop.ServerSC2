@@ -39,23 +39,29 @@ public sealed record Sc2ProcessRuntimeOptions(
 /// </summary>
 public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposable
 {
+    private sealed record RunnerJoin(uint PlayerId, DateTimeOffset JoinedAtUtc);
     private sealed record RunnerResult(uint PlayerId, string Result);
 
     private sealed class Runner
     {
         public required Process Process { get; init; }
-        public TaskCompletionSource<uint> Joined { get; } =
+        public TaskCompletionSource<RunnerJoin> Joined { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<RunnerResult> Result { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? LastError { get; set; }
     }
 
-    private sealed class Session(string matchId, string sessionId, Sc2EvidenceWorkspace evidenceWorkspace)
+    private sealed class Session(
+        string matchId, string sessionId, string gameHostParticipantId, Sc2EvidenceWorkspace evidenceWorkspace)
     {
         public string MatchId { get; } = matchId;
         public string SessionId { get; } = sessionId;
+        public string GameHostParticipantId { get; } = gameHostParticipantId;
         internal Sc2EvidenceWorkspace EvidenceWorkspace { get; } = evidenceWorkspace;
+        internal Dictionary<string, Sc2ParticipantJoinEvidence> JoinBindings { get; } = new(StringComparer.Ordinal);
+        internal uint? ObserverTargetPlayerId => JoinBindings.TryGetValue(GameHostParticipantId, out var binding)
+            ? binding.Sc2PlayerId : null;
         public List<Process> Sc2Processes { get; } = [];
         public List<Runner> Runners { get; } = [];
         public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -114,7 +120,8 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             // passed admission, and before any SC2 or runner process is started.
             var workspace = Sc2EvidenceWorkspace.Create(
                 _options.EvidenceStoreRoot, request.MatchId, request.SessionId);
-            session = new Session(request.MatchId, request.SessionId, workspace);
+            session = new Session(request.MatchId, request.SessionId,
+                request.Participants.Single(p => p.IsGameHost).ParticipantId, workspace);
             _sessions.Add(request.SessionId, session);
         }
 
@@ -194,8 +201,21 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
 
             var joined = await Task.WhenAll(session.Runners.Select(r => r.Joined.Task))
                 .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false);
-            if (joined.Distinct().Count() != 2)
+            if (joined.Select(binding => binding.PlayerId).Distinct().Count() != 2)
                 throw new InvalidOperationException("The two SC2 runners reported duplicate player IDs.");
+
+            // Preserve the runner-to-assignment correlation from the actual JoinGame
+            // acknowledgements. The game-host participant is the observer's target;
+            // never infer it from a guessed or caller-supplied SC2 player ID.
+            for (var index = 0; index < request.Participants.Count; index++)
+            {
+                var participant = request.Participants[index];
+                var acknowledgement = joined[index];
+                session.JoinBindings.Add(participant.ParticipantId, new Sc2ParticipantJoinEvidence(
+                    participant.ParticipantId, acknowledgement.PlayerId, acknowledgement.JoinedAtUtc));
+            }
+            if (session.ObserverTargetPlayerId is null)
+                throw new InvalidOperationException("The game-host participant has no acknowledged SC2 player identity.");
 
             return new Sc2RuntimeSessionSnapshot(
                 request.MatchId, request.SessionId, GameSessionState.Ready, DateTimeOffset.UtcNow);
@@ -344,7 +364,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         const string resultPrefix = "SC2_RESULT playerId=";
         if (line.StartsWith(joinedPrefix, StringComparison.Ordinal) &&
             uint.TryParse(line.AsSpan(joinedPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var playerId))
-            runner.Joined.TrySetResult(playerId);
+            runner.Joined.TrySetResult(new RunnerJoin(playerId, DateTimeOffset.UtcNow));
         else if (line.StartsWith(resultPrefix, StringComparison.Ordinal))
         {
             var payload = line[resultPrefix.Length..];
