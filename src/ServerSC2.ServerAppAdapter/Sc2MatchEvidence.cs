@@ -84,6 +84,11 @@ public static class Sc2MatchEvidenceValidator
 {
     public const long DefaultMaximumReplayBytes = 512L * 1024 * 1024;
 
+    /// <summary>
+    /// Metadata-only validation is retained for diagnostics but can never produce passing
+    /// completion evidence while a replay artifact is present. Use the evidence-root overload
+    /// to independently reopen and hash the persisted replay bytes.
+    /// </summary>
     public static Sc2MatchEvidenceValidation Validate(
         Sc2MatchEvidence evidence,
         string expectedMatchId,
@@ -94,11 +99,62 @@ public static class Sc2MatchEvidenceValidator
         string expectedMapId,
         string expectedMapName,
         IReadOnlyList<Sc2ExpectedParticipant> expectedParticipants,
+        long maximumReplayBytes = DefaultMaximumReplayBytes) =>
+        ValidateCore(
+            evidence, expectedMatchId, expectedSessionId, expectedObserverSessionId,
+            expectedAdapterVersion, expectedGameVersion, expectedMapId, expectedMapName,
+            expectedParticipants, artifactValidation: null, maximumReplayBytes);
+
+    /// <summary>
+    /// Validates assignment-bound metadata and independently hashes the replay file beneath
+    /// the trusted host-owned evidence root. Only this overload can produce a passing result.
+    /// </summary>
+    public static Sc2MatchEvidenceValidation Validate(
+        Sc2MatchEvidence evidence,
+        string expectedMatchId,
+        string expectedSessionId,
+        string expectedObserverSessionId,
+        string expectedAdapterVersion,
+        string expectedGameVersion,
+        string expectedMapId,
+        string expectedMapName,
+        IReadOnlyList<Sc2ExpectedParticipant> expectedParticipants,
+        string replayEvidenceRoot,
         long maximumReplayBytes = DefaultMaximumReplayBytes)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        var artifactValidation = evidence.Replay is null
+            ? null
+            : Sc2ReplayArtifactVerifier.Verify(evidence.Replay, replayEvidenceRoot, maximumReplayBytes);
+        return ValidateCore(
+            evidence, expectedMatchId, expectedSessionId, expectedObserverSessionId,
+            expectedAdapterVersion, expectedGameVersion, expectedMapId, expectedMapName,
+            expectedParticipants, artifactValidation, maximumReplayBytes);
+    }
+
+    private static Sc2MatchEvidenceValidation ValidateCore(
+        Sc2MatchEvidence evidence,
+        string expectedMatchId,
+        string expectedSessionId,
+        string expectedObserverSessionId,
+        string expectedAdapterVersion,
+        string expectedGameVersion,
+        string expectedMapId,
+        string expectedMapName,
+        IReadOnlyList<Sc2ExpectedParticipant> expectedParticipants,
+        Sc2ReplayArtifactValidation? artifactValidation,
+        long maximumReplayBytes)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         ArgumentNullException.ThrowIfNull(expectedParticipants);
         var errors = new List<string>();
+        if (evidence.Replay is not null)
+        {
+            if (artifactValidation is null)
+                errors.Add("evidence.replay.bytes-not-verified");
+            else
+                errors.AddRange(artifactValidation.Diagnostics.Select(code => $"evidence.{code}"));
+        }
 
         static bool IsSha256(string? value) =>
             value is { Length: 64 } && value.All(Uri.IsHexDigit);
