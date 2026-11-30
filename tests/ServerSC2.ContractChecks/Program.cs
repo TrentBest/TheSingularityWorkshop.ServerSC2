@@ -40,7 +40,8 @@ var checks = new (string Name, Action Run)[]
     ("replay artifact verifier hashes bytes from the trusted evidence root", ReplayArtifactVerifierAcceptsExactBytes),
     ("replay artifact verifier rejects tampered bytes", ReplayArtifactVerifierRejectsTampering),
     ("replay artifact verifier rejects path traversal and rooted paths", ReplayArtifactVerifierRejectsUnsafePaths),
-    ("replay artifact verifier enforces actual byte-size bounds", ReplayArtifactVerifierRejectsOversizedBytes)
+    ("replay artifact verifier enforces actual byte-size bounds", ReplayArtifactVerifierRejectsOversizedBytes),
+    ("host evidence workspaces are isolated and retained for explicit cleanup", EvidenceWorkspacesAreIsolatedAndRetained)
 };
 
 var failures = new List<string>();
@@ -943,4 +944,36 @@ sealed class OneShotParticipantList : IReadOnlyList<Sc2ParticipantLaunch>
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+
+static void EvidenceWorkspacesAreIsolatedAndRetained()
+{
+    var storeRoot = Path.Combine(Path.GetTempPath(), $"sc2-evidence-store-{Guid.NewGuid():N}");
+    try
+    {
+        var first = Sc2EvidenceWorkspace.Create(storeRoot, "match/one", "session:one");
+        var second = Sc2EvidenceWorkspace.Create(storeRoot, "match/one", "session:two");
+
+        Assert(first.MatchId == "match/one" && first.SessionId == "session:one",
+            "The workspace did not preserve its admitted identity.");
+        Assert(Directory.Exists(first.RootPath) && Directory.Exists(second.RootPath),
+            "A created evidence workspace directory is missing.");
+        Assert(!string.Equals(first.RootPath, second.RootPath, StringComparison.Ordinal),
+            "Concurrent sessions received the same evidence directory.");
+        Assert(Path.GetDirectoryName(first.RootPath) == Path.GetFullPath(storeRoot),
+            "The workspace escaped the trusted evidence store root.");
+        Assert(File.Exists(Path.Combine(first.RootPath, ".sc2-evidence-workspace")),
+            "The workspace ownership marker is missing.");
+
+        // Session stop does not own retention. A later, explicit retention policy may
+        // delete this directory after evidence review or expiry.
+        Assert(Directory.Exists(first.RootPath),
+            "Evidence was unexpectedly removed during workspace lifetime.");
+    }
+    finally
+    {
+        if (Directory.Exists(storeRoot))
+            Directory.Delete(storeRoot, recursive: true);
+    }
 }
