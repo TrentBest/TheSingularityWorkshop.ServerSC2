@@ -63,6 +63,14 @@ def capture_observer_terminal_replay(
     terminal_response = None
     observations = 0
 
+    def bounded_request_timeout(stage: str) -> float:
+        if cancelled is not None and cancelled():
+            raise ObserverCaptureError(f"SC2 observer capture was cancelled before {stage}")
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise ObserverCaptureError(f"Timed out before {stage}")
+        return min(request_timeout, remaining)
+
     while terminal_response is None:
         if cancelled is not None and cancelled():
             raise ObserverCaptureError("SC2 observer capture was cancelled")
@@ -107,7 +115,8 @@ def capture_observer_terminal_replay(
     save_request = sc2api_pb2.Request()
     save_request.save_replay.SetInParent()
     save_response = _exchange(
-        connection, save_request, sc2api_pb2.Response(), request_timeout
+        connection, save_request, sc2api_pb2.Response(),
+        bounded_request_timeout("SaveReplay"),
     )
     if save_response.WhichOneof("response") != "save_replay":
         raise ObserverCaptureError("SC2API did not return SaveReplay for the observer request")
@@ -129,7 +138,8 @@ def capture_observer_terminal_replay(
     info_request = sc2api_pb2.Request()
     info_request.replay_info.replay_data = replay_bytes
     info_response = _exchange(
-        connection, info_request, sc2api_pb2.Response(), request_timeout
+        connection, info_request, sc2api_pb2.Response(),
+        bounded_request_timeout("ReplayInfo"),
     )
     replay_info = extract_replay_info(
         info_response,
