@@ -223,3 +223,8 @@ The production `Sc2ProcessSessionRuntime` now requires an explicit trusted `Evid
 
 **This is production workspace-lifecycle integration, not yet production match-evidence integration.** The runtime does not yet launch an observer, pass the workspace to a capture worker, or construct assignment-bound `Sc2MatchEvidence`. The observer capture helper remains an isolated, fake-transport-tested diagnostic path. The completion gate remains fail-closed until the production supervisor consumes validated observer evidence and independently rehashes the replay beneath this host-owned root.
 
+
+
+### Observer-hosted port reservation boundary
+
+The production runtime's current launch path still starts only the two participant SC2 clients; it does **not** yet launch the independent observer. Its admission validation now nevertheless reserves the complete target 1v1 multiplayer footprint: one shared port plus two ports for each of the two participant clients and the observer (seven ports total). It also rejects participant listener ports that overlap this block. This keeps runtime validation aligned with `Sc2MatchProcessPlan` and `Sc2ServerProfile`; it is reservation consistency, not evidence that the three-client topology is live-integrated.
