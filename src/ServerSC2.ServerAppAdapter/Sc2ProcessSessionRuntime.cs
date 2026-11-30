@@ -250,7 +250,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
 
             var mismatchedResult = session.Runners.FirstOrDefault(r =>
                 r.Result.Task.IsCompletedSuccessfully && r.Joined.Task.IsCompletedSuccessfully &&
-                r.Result.Task.Result.PlayerId != r.Joined.Task.Result);
+                r.Result.Task.Result.PlayerId != r.Joined.Task.Result.PlayerId);
             if (mismatchedResult is not null)
                 return Failed(session, "runner.result-player-mismatch",
                     "A runner's terminal result marker did not match its acknowledged SC2 player ID.");
