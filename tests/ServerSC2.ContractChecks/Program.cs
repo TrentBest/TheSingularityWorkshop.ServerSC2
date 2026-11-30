@@ -651,8 +651,9 @@ static void ReplayArtifactVerifierRejectsTampering()
             Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(expected))
         };
         var result = Sc2ReplayArtifactVerifier.Verify(replay, root);
-        Assert(!result.IsValid && result.Diagnostics.Contains("replay-artifact.size-mismatch"),
-            "Tampered replay with changed size was not rejected.");
+        Assert(!result.IsValid && result.Diagnostics.Contains("replay-artifact.digest-mismatch") &&
+            result.ActualSha256 is not null && !string.Equals(result.ActualSha256, replay.Sha256, StringComparison.OrdinalIgnoreCase),
+            "Tampered replay bytes were not rejected by the independently computed digest.");
     }
     finally { Directory.Delete(root, recursive: true); }
 }
