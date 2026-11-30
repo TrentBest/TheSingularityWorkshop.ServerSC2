@@ -13,6 +13,9 @@ public sealed record Sc2ProcessRuntimeOptions(
     TimeSpan RunnerJoinTimeout,
     TimeSpan ProcessStopTimeout)
 {
+    /// <summary>Trusted host-owned root for retained per-session SC2 evidence.</summary>
+    public string EvidenceStoreRoot { get; init; } = string.Empty;
+
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
@@ -22,6 +25,7 @@ public sealed record Sc2ProcessRuntimeOptions(
         if (string.IsNullOrWhiteSpace(MapPath)) errors.Add("runtime.map-path.required");
         if (RunnerJoinTimeout <= TimeSpan.Zero) errors.Add("runtime.join-timeout.invalid");
         if (ProcessStopTimeout <= TimeSpan.Zero) errors.Add("runtime.stop-timeout.invalid");
+        if (string.IsNullOrWhiteSpace(EvidenceStoreRoot)) errors.Add("runtime.evidence-store-root.required");
         return Array.AsReadOnly(errors.ToArray());
     }
 }
@@ -47,10 +51,11 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         public string? LastError { get; set; }
     }
 
-    private sealed class Session(string matchId, string sessionId)
+    private sealed class Session(string matchId, string sessionId, Sc2EvidenceWorkspace evidenceWorkspace)
     {
         public string MatchId { get; } = matchId;
         public string SessionId { get; } = sessionId;
+        internal Sc2EvidenceWorkspace EvidenceWorkspace { get; } = evidenceWorkspace;
         public List<Process> Sc2Processes { get; } = [];
         public List<Runner> Runners { get; } = [];
         public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -98,12 +103,19 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             artifacts.Add(participant.ParticipantId, artifact);
         }
 
-        var session = new Session(request.MatchId, request.SessionId);
+        Session session;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_sessions.TryAdd(request.SessionId, session))
+            if (_sessions.ContainsKey(request.SessionId))
                 throw new InvalidOperationException("The SC2 runtime session ID is already active.");
+
+            // Allocate the evidence boundary only after immutable bot artifacts have
+            // passed admission, and before any SC2 or runner process is started.
+            var workspace = Sc2EvidenceWorkspace.Create(
+                _options.EvidenceStoreRoot, request.MatchId, request.SessionId);
+            session = new Session(request.MatchId, request.SessionId, workspace);
+            _sessions.Add(request.SessionId, session);
         }
 
         try
