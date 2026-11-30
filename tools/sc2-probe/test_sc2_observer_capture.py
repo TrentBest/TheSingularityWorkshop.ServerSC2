@@ -148,7 +148,7 @@ class ObserverCaptureTests(unittest.TestCase):
 
 
     def test_cancellation_after_terminal_observation_prevents_replay_request(self):
-        cancelled_states = iter([False, False, True])
+        cancelled_states = iter([False, True])
         connection = FakeConnection([observation(5, [(1, 1), (2, 2)])])
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ObserverCaptureError, "cancelled before SaveReplay"):
