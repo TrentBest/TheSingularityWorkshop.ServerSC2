@@ -32,6 +32,7 @@ var checks = new (string Name, Action Run)[]
     ("observer process plan rejects duplicate participant identities and ports", ObserverPlanRejectsDuplicateIdentityAndPorts),
     ("runner result markers cannot complete a match", RunnerMarkersCannotCompleteMatch),
     ("only complete assignment-bound observation and replay evidence completes a match", ValidEvidenceCompletesMatch),
+    ("completion validator requires independently verified replay bytes", EvidenceRequiresReplayByteVerification),
     ("evidence rejects missing or mismatched participant results", EvidenceRejectsParticipantResultFailures),
     ("evidence rejects undecided and invalid replay results", EvidenceRejectsInvalidResults),
     ("evidence rejects replay digest, size, map, and build mismatches", EvidenceRejectsReplayFailures),
@@ -414,9 +415,11 @@ static Sc2MatchEvidence ValidMatchEvidence()
         new Sc2ParticipantResultEvidence("p1", 1, "Victory"),
         new Sc2ParticipantResultEvidence("p2", 2, "Defeat")
     };
+    var replayBytes = System.Text.Encoding.UTF8.GetBytes("server-sc2-fixture-replay");
+    var replayDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(replayBytes));
     var replay = new Sc2ReplayEvidence(
-        "replay-001", "artifacts/replay.SC2Replay", 1024,
-        new string('c', 64), new string('c', 64),
+        "replay-001", "artifacts/replay.SC2Replay", replayBytes.Length,
+        replayDigest, replayDigest,
         "AbyssalReefLE", "5.0.14", "data-version", 12345, 12345,
         [
             new Sc2ReplayPlayerResult(2, "Defeat"),
@@ -435,14 +438,33 @@ static Sc2MatchEvidence ValidMatchEvidence()
         Array.AsReadOnly(terminal), replay);
 }
 
-static Sc2MatchEvidenceValidation ValidateEvidence(Sc2MatchEvidence evidence) =>
-    Sc2MatchEvidenceValidator.Validate(
-        evidence, "match-001", "session-001", "observer-session-001", "0.1.0", "5.0.14",
-        "AbyssalReefLE", "AbyssalReefLE",
-        [
-            new Sc2ExpectedParticipant("p1", "team-a", "build-a", new string('a', 64)),
-            new Sc2ExpectedParticipant("p2", "team-b", "build-b", new string('b', 64))
-        ]);
+static Sc2MatchEvidenceValidation ValidateEvidence(
+    Sc2MatchEvidence evidence,
+    byte[]? actualReplayBytes = null)
+{
+    var root = Path.Combine(Path.GetTempPath(), "server-sc2-evidence-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        if (evidence.Replay is not null)
+        {
+            var replayBytes = actualReplayBytes ??
+                System.Text.Encoding.UTF8.GetBytes("server-sc2-fixture-replay");
+            File.WriteAllBytes(Path.Combine(root, "replay.SC2Replay"), replayBytes);
+            evidence = evidence with { Replay = evidence.Replay with { Location = "replay.SC2Replay" } };
+        }
+
+        return Sc2MatchEvidenceValidator.Validate(
+            evidence, "match-001", "session-001", "observer-session-001", "0.1.0", "5.0.14",
+            "AbyssalReefLE", "AbyssalReefLE",
+            [
+                new Sc2ExpectedParticipant("p1", "team-a", "build-a", new string('a', 64)),
+                new Sc2ExpectedParticipant("p2", "team-b", "build-b", new string('b', 64))
+            ],
+            root);
+    }
+    finally { Directory.Delete(root, recursive: true); }
+}
 
 static void RunnerMarkersCannotCompleteMatch()
 {
@@ -457,6 +479,30 @@ static void ValidEvidenceCompletesMatch()
     Assert(validation.IsValid, $"Expected valid evidence, got: {string.Join(", ", validation.Diagnostics)}");
     Assert(Sc2MatchCompletionGate.Evaluate(validation) == GameSessionState.Completed,
         "A passing assignment-bound observation and replay validation should complete the match.");
+}
+
+
+static void EvidenceRequiresReplayByteVerification()
+{
+    var evidence = ValidMatchEvidence();
+    var metadataOnly = Sc2MatchEvidenceValidator.Validate(
+        evidence, "match-001", "session-001", "observer-session-001", "0.1.0", "5.0.14",
+        "AbyssalReefLE", "AbyssalReefLE",
+        [
+            new Sc2ExpectedParticipant("p1", "team-a", "build-a", new string('a', 64)),
+            new Sc2ExpectedParticipant("p2", "team-b", "build-b", new string('b', 64))
+        ]);
+    Assert(metadataOnly.Diagnostics.Contains("evidence.replay.bytes-not-verified"),
+        "Metadata-only validation unexpectedly produced a passing evidence result.");
+    Assert(Sc2MatchCompletionGate.Evaluate(metadataOnly) == GameSessionState.Running,
+        "Metadata-only replay claims must not complete a match.");
+
+    var tamperedBytes = System.Text.Encoding.UTF8.GetBytes("tampered-replay-fixture");
+    var tampered = ValidateEvidence(evidence, tamperedBytes);
+    Assert(tampered.Diagnostics.Contains("evidence.replay-artifact.digest-mismatch"),
+        "The evidence validator did not independently reject tampered replay bytes.");
+    Assert(Sc2MatchCompletionGate.Evaluate(tampered) == GameSessionState.Running,
+        "Tampered replay bytes must not complete a match.");
 }
 
 static void EvidenceRejectsParticipantResultFailures()
