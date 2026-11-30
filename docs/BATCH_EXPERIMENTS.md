@@ -212,3 +212,12 @@ Contract checks cover exact-byte success (including a deliberately untrusted `Ve
 The evidence-root overload of `Sc2MatchEvidenceValidator.Validate` now invokes this verifier and folds its diagnostics into the validator-created result. The legacy metadata-only overload is retained for diagnostics but adds `evidence.replay.bytes-not-verified` whenever replay evidence is present, so it cannot create a passing completion result. Contract coverage also proves that same-size byte tampering is rejected by the evidence validator and cannot transition the completion gate to `Completed`.
 
 This is now **gate-integrated validation logic, but not yet a production evidence-store lifecycle**: the current runtime does not call the evidence-root overload, no host-owned evidence directory lifecycle is wired, and the observer worker still does not construct the C# evidence envelope. The production completion gate therefore remains closed. Exact integration head `68fa82cbbf03ca35821f2c8cda00f6a0394c2358` passed [CI run #318](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/46330697162), including 35/35 contract checks. CI remains deterministic contract evidence, not a live SC2 replay test.
+
+## Host-owned evidence workspace primitive
+
+The ServerApp adapter now has a host-side `Sc2EvidenceWorkspace` primitive. It creates a fresh, opaque per-session directory beneath a trusted evidence-store root, rejects a reparse-point store/workspace directory, and writes an ownership marker using create-new semantics. Match and session identifiers are retained as in-memory identity fields and are never used as path segments.
+
+The workspace intentionally does not delete evidence during session shutdown. Retention and deletion must be an explicit host policy so replay artifacts remain available for validation, review, and audit. Contract checks cover distinct session roots, containment beneath the configured store root, and the ownership marker.
+
+**This is not yet production evidence integration.** The current `Sc2ProcessSessionRuntime` does not create or pass this workspace to a worker, does not launch an observer, and does not construct assignment-bound `Sc2MatchEvidence`. The observer capture helper remains an isolated, fake-transport-tested diagnostic path. The completion gate remains fail-closed until the production supervisor consumes validated observer evidence and independently rehashes the replay beneath this host-owned root.
+
