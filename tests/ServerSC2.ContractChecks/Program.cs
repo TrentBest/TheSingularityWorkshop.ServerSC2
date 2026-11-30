@@ -35,7 +35,11 @@ var checks = new (string Name, Action Run)[]
     ("evidence rejects missing or mismatched participant results", EvidenceRejectsParticipantResultFailures),
     ("evidence rejects undecided and invalid replay results", EvidenceRejectsInvalidResults),
     ("evidence rejects replay digest, size, map, and build mismatches", EvidenceRejectsReplayFailures),
-    ("evidence rejects incomplete provenance and assignment mismatch", EvidenceRejectsProvenanceFailures)
+    ("evidence rejects incomplete provenance and assignment mismatch", EvidenceRejectsProvenanceFailures),
+    ("replay artifact verifier hashes bytes from the trusted evidence root", ReplayArtifactVerifierAcceptsExactBytes),
+    ("replay artifact verifier rejects tampered bytes", ReplayArtifactVerifierRejectsTampering),
+    ("replay artifact verifier rejects path traversal and rooted paths", ReplayArtifactVerifierRejectsUnsafePaths),
+    ("replay artifact verifier enforces actual byte-size bounds", ReplayArtifactVerifierRejectsOversizedBytes)
 };
 
 var failures = new List<string>();
@@ -604,6 +608,92 @@ static void EvidenceRejectsProvenanceFailures()
     var badTime = evidence with { TerminalObservedAtUtc = evidence.CapturedAtUtc.AddSeconds(-1) };
     Assert(ValidateEvidence(badTime).Diagnostics.Contains("evidence.timestamp.invalid"),
         "Invalid evidence timestamp ordering was not rejected.");
+}
+
+
+static void ReplayArtifactVerifierAcceptsExactBytes()
+{
+    var root = Path.Combine(Path.GetTempPath(), "server-sc2-replay-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes("fixture replay bytes");
+        File.WriteAllBytes(Path.Combine(root, "match.SC2Replay"), bytes);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        var replay = ValidMatchEvidence().Replay! with
+        {
+            Location = "match.SC2Replay",
+            SizeBytes = bytes.Length,
+            Sha256 = digest,
+            VerifiedSha256 = new string('0', 64)
+        };
+
+        var result = Sc2ReplayArtifactVerifier.Verify(replay, root);
+        Assert(result.IsValid, $"Exact replay bytes were rejected: {string.Join(", ", result.Diagnostics)}");
+        Assert(result.ActualSha256 == digest && result.ActualSizeBytes == bytes.Length,
+            "Verifier did not return the digest and size it independently read.");
+    }
+    finally { Directory.Delete(root, recursive: true); }
+}
+
+static void ReplayArtifactVerifierRejectsTampering()
+{
+    var root = Path.Combine(Path.GetTempPath(), "server-sc2-replay-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var expected = System.Text.Encoding.UTF8.GetBytes("original replay");
+        File.WriteAllBytes(Path.Combine(root, "match.SC2Replay"), System.Text.Encoding.UTF8.GetBytes("tampered replay"));
+        var replay = ValidMatchEvidence().Replay! with
+        {
+            Location = "match.SC2Replay",
+            SizeBytes = expected.Length,
+            Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(expected))
+        };
+        var result = Sc2ReplayArtifactVerifier.Verify(replay, root);
+        Assert(!result.IsValid && result.Diagnostics.Contains("replay-artifact.size-mismatch"),
+            "Tampered replay with changed size was not rejected.");
+    }
+    finally { Directory.Delete(root, recursive: true); }
+}
+
+static void ReplayArtifactVerifierRejectsUnsafePaths()
+{
+    var root = Path.Combine(Path.GetTempPath(), "server-sc2-replay-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var replay = ValidMatchEvidence().Replay!;
+        var traversal = replay with { Location = "../outside.SC2Replay" };
+        Assert(Sc2ReplayArtifactVerifier.Verify(traversal, root).Diagnostics.Contains(
+            "replay-artifact.location.outside-root"), "Path traversal was not rejected.");
+
+        var rooted = replay with { Location = Path.GetFullPath(Path.Combine(root, "absolute.SC2Replay")) };
+        Assert(Sc2ReplayArtifactVerifier.Verify(rooted, root).Diagnostics.Contains(
+            "replay-artifact.location.invalid"), "Rooted replay path was not rejected.");
+    }
+    finally { Directory.Delete(root, recursive: true); }
+}
+
+static void ReplayArtifactVerifierRejectsOversizedBytes()
+{
+    var root = Path.Combine(Path.GetTempPath(), "server-sc2-replay-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var bytes = new byte[] { 1, 2, 3, 4, 5 };
+        File.WriteAllBytes(Path.Combine(root, "match.SC2Replay"), bytes);
+        var replay = ValidMatchEvidence().Replay! with
+        {
+            Location = "match.SC2Replay",
+            SizeBytes = bytes.Length,
+            Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))
+        };
+        var result = Sc2ReplayArtifactVerifier.Verify(replay, root, maximumReplayBytes: 4);
+        Assert(!result.IsValid && result.Diagnostics.Contains("replay-artifact.declared-size.invalid"),
+            "Declared replay larger than the configured bound was not rejected.");
+    }
+    finally { Directory.Delete(root, recursive: true); }
 }
 
 static void AssertThrows(Action action, string expectedMessage)
