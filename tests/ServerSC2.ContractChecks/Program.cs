@@ -767,7 +767,10 @@ static Sc2ProcessRuntimeOptions ValidRuntimeOptions() => new(
     "AbyssalReefLE",
     "C:/SC2/Maps/AbyssalReefLE.SC2Map",
     TimeSpan.FromSeconds(30),
-    TimeSpan.FromSeconds(10));
+    TimeSpan.FromSeconds(10))
+{
+    EvidenceStoreRoot = Path.Combine(Path.GetTempPath(), "server-sc2-runtime-evidence")
+};
 
 static void HostFactoryBindsPackageStore()
 {
