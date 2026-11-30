@@ -146,6 +146,40 @@ class ObserverCaptureTests(unittest.TestCase):
                 sleep=lambda _delay: None,
             )
 
+
+    def test_cancellation_after_terminal_observation_prevents_replay_request(self):
+        cancelled_states = iter([False, False, True])
+        connection = FakeConnection([observation(5, [(1, 1), (2, 2)])])
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ObserverCaptureError, "cancelled before SaveReplay"):
+                capture_observer_terminal_replay(
+                    connection, FakeSc2, expected_player_ids=[1, 2],
+                    expected_map="fixture-map", expected_game_version="5.0.17",
+                    ended_status=5, undecided_result=0, accepted_results=[1, 2, 3],
+                    replay_path=Path(directory) / "cancelled.SC2Replay",
+                    timeout_seconds=10, request_timeout=1, poll_interval=0,
+                    monotonic=lambda: 0, cancelled=lambda: next(cancelled_states),
+                )
+        self.assertEqual(len(connection.sent), 1, "Cancellation must prevent SaveReplay.")
+
+    def test_overall_deadline_also_bounds_replay_info_request(self):
+        clock = iter([0, 0, 0, 11])
+        connection = FakeConnection([
+            observation(5, [(1, 1), (2, 2)]),
+            ProtoResponse("save_replay", save_replay=SimpleNamespace(data=b"replay-fixture")),
+        ])
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ObserverCaptureError, "Timed out before ReplayInfo"):
+                capture_observer_terminal_replay(
+                    connection, FakeSc2, expected_player_ids=[1, 2],
+                    expected_map="fixture-map", expected_game_version="5.0.17",
+                    ended_status=5, undecided_result=0, accepted_results=[1, 2, 3],
+                    replay_path=Path(directory) / "deadline.SC2Replay",
+                    timeout_seconds=10, request_timeout=1, poll_interval=0,
+                    monotonic=lambda: next(clock),
+                )
+        self.assertEqual(len(connection.sent), 2, "Expired deadline must prevent ReplayInfo.")
+
     def test_rejects_oversized_replay_before_persisting(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "oversize.SC2Replay"
