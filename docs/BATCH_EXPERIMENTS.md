@@ -201,3 +201,12 @@ The shared PortSet is still an explicit test input. Listener ports and multiplay
 SingularityBot's Windows setup contract supplies the environment discovery starting point: read the executable path from `%USERPROFILE%\\Documents\\StarCraft II\\ExecuteInfo.txt`, use that executable's installation directory as the working directory, and resolve `AcolyteLE.SC2Map` beneath the installation's `Maps` directory (including subdirectories). That documentation currently describes a local bot-versus-Computer smoke test, not this two-participant-plus-observer match. The map and observer topology therefore remain subject to a live, version-pinned test.
 
 This bootstrap path is not yet the production C# host, does not launch the SingularityBot runner processes, and does not yet drive the match to terminal state or invoke the replay capture helper. It must not be counted as a completed match or batch worker.
+
+
+### Host-side replay artifact verification primitive (2026-11-30)
+
+The C# adapter now has a standalone `Sc2ReplayArtifactVerifier` that independently reopens replay bytes from a configured evidence root rather than treating the producer's `VerifiedSha256` field as proof. It requires a relative artifact location, rejects rooted paths and traversal outside the root, rejects reparse points in the resolved path, enforces the configured maximum byte count, compares actual and declared sizes, and computes SHA-256 over the opened file bytes. Its result returns the actual digest and size with stable diagnostics.
+
+Contract checks cover exact-byte success (including a deliberately untrusted `VerifiedSha256` field), same-size byte tampering, rooted/traversal paths, and the size limit. CI run [#314](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/46330357605) passed on exact commit `3ea55639bc90d11ec8da223bd3a6ddbf53d1288b`.
+
+This is an independent verification primitive, **not yet a production evidence-store integration**: the current runtime does not invoke it, no host-owned evidence directory lifecycle is wired, and the observer worker still does not construct the C# evidence envelope. The completion gate remains closed until the production host performs this byte verification and the existing assignment-bound evidence validator succeeds. CI remains deterministic contract evidence, not a live SC2 replay test.
