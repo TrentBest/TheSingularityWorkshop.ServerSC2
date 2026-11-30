@@ -497,7 +497,7 @@ static void EvidenceRequiresReplayByteVerification()
     Assert(Sc2MatchCompletionGate.Evaluate(metadataOnly) == GameSessionState.Running,
         "Metadata-only replay claims must not complete a match.");
 
-    var tamperedBytes = System.Text.Encoding.UTF8.GetBytes("tampered-replay-fixture");
+    var tamperedBytes = System.Text.Encoding.UTF8.GetBytes("tampered--replay--fixture");
     var tampered = ValidateEvidence(evidence, tamperedBytes);
     Assert(tampered.Diagnostics.Contains("evidence.replay-artifact.digest-mismatch"),
         "The evidence validator did not independently reject tampered replay bytes.");
