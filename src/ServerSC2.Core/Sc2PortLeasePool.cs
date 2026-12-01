@@ -11,12 +11,14 @@ public sealed class Sc2PortLease : IDisposable
     internal Sc2PortLease(
         Guid leaseId,
         IReadOnlyList<int> participantGamePorts,
+        int observerGamePort,
         int startPort,
         int multiplayerPortCount,
         Action<Guid> release)
     {
         LeaseId = leaseId;
         ParticipantGamePorts = Array.AsReadOnly(participantGamePorts.ToArray());
+        ObserverGamePort = observerGamePort;
         StartPort = startPort;
         MultiplayerPortCount = multiplayerPortCount;
         _release = release;
@@ -24,6 +26,8 @@ public sealed class Sc2PortLease : IDisposable
 
     public Guid LeaseId { get; }
     public IReadOnlyList<int> ParticipantGamePorts { get; }
+    /// <summary>Independently leased listener port for the neutral observer client.</summary>
+    public int ObserverGamePort { get; }
     public int StartPort { get; }
     public int MultiplayerPortCount { get; }
 
@@ -84,14 +88,16 @@ public sealed class Sc2PortLeasePool
                 if (usedSlots.Contains(slot))
                     continue;
 
-                var firstGamePort = checked(_profile.GamePortFirst + slot * _profile.MaximumParticipantsPerMatch);
-                var gamePorts = Enumerable.Range(firstGamePort, participantCount).ToArray();
+                var firstGamePort = checked(_profile.GamePortFirst + slot * (_profile.MaximumParticipantsPerMatch + 1));
+                var leasedGamePorts = Enumerable.Range(firstGamePort, participantCount + 1).ToArray();
+                var gamePorts = leasedGamePorts[..participantCount];
+                var observerGamePort = leasedGamePorts[^1];
                 var startPort = checked(_profile.StartPortFirst + slot * _profile.MultiplayerPortStride);
                 var leaseId = Guid.NewGuid();
 
                 _leases.Add(leaseId, slot);
                 lease = new Sc2PortLease(
-                    leaseId, gamePorts, startPort, _profile.MultiplayerPortCount, Release);
+                    leaseId, gamePorts, observerGamePort, startPort, _profile.MultiplayerPortCount, Release);
                 return true;
             }
 
