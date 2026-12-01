@@ -51,9 +51,9 @@ The exact ordering of steps 6–9 may need adjustment to satisfy SC2's multiplay
 
 ## Port allocation
 
-The existing allocator leases two SC2 listener ports plus one shared five-port block. That is not sufficient for the target topology.
+The current process-local allocator now leases one distinct SC2 API listener per participant plus one additional observer listener. Its profile capacity and slot stride reserve `MaximumParticipantsPerMatch + 1` listener ports per concurrent match. The SC2-specific launch request carries `ObserverGamePort`, and the process-plan/runtime validators reject listener collisions and overlap with the separately reserved multiplayer block. These are listener-allocation safeguards only; they do not launch an observer or establish that the protocol topology works.
 
-Before changing the allocator, derive and live-verify the complete topology from Blizzard's `RequestJoinGame`, `PortSet`, and reference coordinator `SetupPorts` behavior. Determine:
+The current two-participant profile reserves a seven-port multiplayer block using the reference coordinator's arithmetic (one shared port plus server/client PortSet pairs for two participants and the proposed observer). That count is still a candidate reservation, not a validated observer PortSet contract. The source-inspected SingularityBot runner currently supplies one client PortSet, and Blizzard's `ControlImp::RequestJoinGame` source describes its current serialized multiplayer support as 1v1-only. A third observer connection therefore cannot safely be added by simply allocating a listener or extrapolating another client pair. Before changing the production launch topology, derive and live-verify the complete layout from Blizzard's `RequestJoinGame`, `PortSet`, and reference coordinator `SetupPorts` behavior. Determine:
 - the observer's listener port;
 - one listener per competitor;
 - the server PortSet and every client PortSet required by the observer plus all players;
