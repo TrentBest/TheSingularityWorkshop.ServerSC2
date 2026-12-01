@@ -233,3 +233,10 @@ The production runtime's current launch path still starts only the two participa
 ## Runner launch-mode admission
 
 The production host must pass SingularityBot Runner's explicit `--ladder` switch alongside `--GamePort`, `--StartPort`, and `--OpponentId`. Runner intentionally defaults to local mode and does not infer ladder mode from connection arguments; omitting the switch makes a hosted process reject those arguments rather than join the assigned match. The host now supplies the explicit opt-in. This corrects runner launch admission only: it does not add an observer process, prove the three-client PortSet topology, or enable match completion.
+
+
+### Independent observer listener-port lease
+
+The SC2 port lease now allocates a distinct listener port for the neutral observer in addition to one listener per participant. Listener slots are sized for the profile's maximum participant count plus one observer, so smaller matches do not cause the next concurrent match to reuse a reserved listener. The SC2-specific `Sc2SessionLaunchRequest` carries the observer listener explicitly, and the observer process plan requires it to be valid, distinct from participant listeners, and outside the shared multiplayer PortSet block. The generic ServerApp match assignment remains unchanged.
+
+This closes a port-allocation ambiguity only. The production runtime still does not launch or join the observer, and no terminal/replay evidence is produced by this change. Process-local leases also do not reserve operating-system sockets; live port availability and the exact SC2 PortSet topology still require runtime checks and a pinned live-SC2 test.
