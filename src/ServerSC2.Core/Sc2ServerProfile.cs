@@ -58,7 +58,7 @@ public sealed record Sc2ServerProfile(
             var startCapacity = StartPortFirst <= StartPortLast
                 ? ((long)StartPortLast - StartPortFirst) / MultiplayerPortStride + 1
                 : 0;
-            if (gameCapacity < (long)MaximumConcurrentMatches * MaximumParticipantsPerMatch)
+            if (gameCapacity < (long)MaximumConcurrentMatches * (MaximumParticipantsPerMatch + 1))
                 errors.Add("profile.game-port-capacity.insufficient");
             if (startCapacity < MaximumConcurrentMatches)
                 errors.Add("profile.start-port-capacity.insufficient");
