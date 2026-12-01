@@ -211,7 +211,7 @@ static Sc2SessionLaunchRequest ObserverLaunchRequest(int participantCount)
         .ToArray();
     return new Sc2SessionLaunchRequest(
         "match-observer", "session-observer", "0.1.0", "5.0.14", "AbyssalReefLE",
-        6000, 5100, Array.AsReadOnly(participants));
+        6000, 5900, Array.AsReadOnly(participants));
 }
 
 static void ObserverPlanIsolatesCreateGame()
@@ -224,7 +224,7 @@ static void ObserverPlanIsolatesCreateGame()
     Assert(plan.Sc2Clients.Count(client => client.HasCreateGameAuthority) == 1,
         "Expected exactly one CreateGame authority.");
     var observer = plan.Sc2Clients.Single(client => client.Role == Sc2ProcessRole.Observer);
-    Assert(observer.ParticipantId is null && observer.GamePort == 5100 && !observer.HasCreateGameAuthority,
+    Assert(observer.ParticipantId is null && observer.GamePort == 5900 && !observer.HasCreateGameAuthority,
         "Observer must have its own listener, remain neutral, and not own CreateGame authority.");
     var participants = plan.Sc2Clients.Where(client => client.Role == Sc2ProcessRole.Participant).ToArray();
     Assert(participants[0].HasCreateGameAuthority &&
