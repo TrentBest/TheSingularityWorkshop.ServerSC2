@@ -228,3 +228,8 @@ The production `Sc2ProcessSessionRuntime` now requires an explicit trusted `Evid
 ### Observer-hosted port reservation boundary
 
 The production runtime's current launch path still starts only the two participant SC2 clients; it does **not** yet launch the independent observer. Its admission validation now nevertheless reserves the complete target 1v1 multiplayer footprint: one shared port plus two ports for each of the two participant clients and the observer (seven ports total). It also rejects participant listener ports that overlap this block. This keeps runtime validation aligned with `Sc2MatchProcessPlan` and `Sc2ServerProfile`; it is reservation consistency, not evidence that the three-client topology is live-integrated.
+
+
+## Runner launch-mode admission
+
+The production host must pass SingularityBot Runner's explicit `--ladder` switch alongside `--GamePort`, `--StartPort`, and `--OpponentId`. Runner intentionally defaults to local mode and does not infer ladder mode from connection arguments; omitting the switch makes a hosted process reject those arguments rather than join the assigned match. The host now supplies the explicit opt-in. This corrects runner launch admission only: it does not add an observer process, prove the three-client PortSet topology, or enable match completion.
