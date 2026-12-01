@@ -807,7 +807,7 @@ static void HostFactoryRejectsUnsupportedConfiguration()
         var unsupported = ValidProfile() with
         {
             MaximumParticipantsPerMatch = 3,
-            GamePortLast = 5011,
+            GamePortLast = 5015,
             StartPortLast = 6031
         };
         AssertThrows(() => Sc2GameSessionHostFactory.Create(new Sc2GameSessionHostOptions(
