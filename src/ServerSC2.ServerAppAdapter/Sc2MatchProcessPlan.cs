@@ -75,9 +75,14 @@ public sealed record Sc2MatchProcessPlan(
         if (participants.Any(p => p.GamePort >= request.StartPort && p.GamePort <= multiplayerPortLast))
             throw new InvalidOperationException("Participant listener ports cannot overlap the match multiplayer port block.");
 
+        if (request.ObserverGamePort is < 1 or > 65535 ||
+            participants.Any(p => p.GamePort == request.ObserverGamePort) ||
+            (request.ObserverGamePort >= request.StartPort && request.ObserverGamePort <= multiplayerPortLast))
+            throw new InvalidOperationException("The observer requires a distinct listener port outside the multiplayer port block.");
+
         var clients = new List<Sc2ClientProcessPlan>(participants.Length + 1)
         {
-            new(Sc2ProcessRole.Observer, 0, null, null, false)
+            new(Sc2ProcessRole.Observer, 0, null, request.ObserverGamePort, false)
         };
 
         for (var index = 0; index < participants.Length; index++)
