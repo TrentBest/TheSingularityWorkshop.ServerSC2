@@ -166,6 +166,9 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 AddArgument(startInfo, "--GamePort", participant.GamePort);
                 AddArgument(startInfo, "--StartPort", request.StartPort);
                 AddArgument(startInfo, "--OpponentId", opponent.ParticipantId);
+                // The runner deliberately defaults to local mode. Connection arguments alone
+                // must never opt a launch into ladder mode; the trusted host makes that intent explicit.
+                startInfo.ArgumentList.Add("--ladder");
                 // SingularityBot's Runner accepts this existing option and performs strict
                 // BotDefinition.Parse + semantic validation before opening its SC2 connection.
                 startInfo.ArgumentList.Add($"--definition={definitionPath}");
