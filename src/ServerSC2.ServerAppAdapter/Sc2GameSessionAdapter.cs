@@ -19,6 +19,7 @@ public sealed record Sc2SessionLaunchRequest(
     string GameVersion,
     string MapId,
     int StartPort,
+    int ObserverGamePort,
     IReadOnlyList<Sc2ParticipantLaunch> Participants);
 
 /// <summary>Game-runtime observation translated into the game-neutral ServerApp lifecycle.</summary>
@@ -154,6 +155,7 @@ public sealed class Sc2GameSessionAdapter : IGameSessionAdapter, IAsyncDisposabl
                 _profile.GameVersion,
                 _profile.MapId,
                 lease.StartPort,
+                lease.ObserverGamePort,
                 Array.AsReadOnly(assignment.Participants.Select((p, index) =>
                     new Sc2ParticipantLaunch(
                         p.ParticipantId,
