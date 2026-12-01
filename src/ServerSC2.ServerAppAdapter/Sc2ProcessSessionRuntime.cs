@@ -332,7 +332,10 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         if (request.Participants.Select(p => p.ParticipantId).Distinct(StringComparer.Ordinal).Count() != 2)
             throw new InvalidOperationException("SC2 participant IDs must be unique.");
         if (request.Participants.Select(p => p.GamePort).Distinct().Count() != 2)
-            throw new InvalidOperationException("Each SC2 process must have a distinct listener port.");
+            throw new InvalidOperationException("Each participant SC2 process must have a distinct listener port.");
+        if (request.ObserverGamePort is < 1 or > 65535 ||
+            request.Participants.Any(p => p.GamePort == request.ObserverGamePort))
+            throw new InvalidOperationException("The observer SC2 process requires a distinct valid listener port.");
         if (request.Participants.Any(p => p.BotBuild is null || p.GamePort is < 1 or > 65535 ||
             string.IsNullOrWhiteSpace(p.BotBuild.BuildId) ||
             p.BotBuild.ContentSha256 is not { Length: 64 } ||
@@ -347,8 +350,9 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             request.StartPort > 65535 - observerHostedMultiplayerPortCount + 1)
             throw new InvalidOperationException("The match-level StartPort cannot reserve the observer and participant multiplayer port block.");
         var multiplayerPortLast = request.StartPort + observerHostedMultiplayerPortCount - 1;
-        if (request.Participants.Any(p => p.GamePort >= request.StartPort && p.GamePort <= multiplayerPortLast))
-            throw new InvalidOperationException("Participant listener ports cannot overlap the observer and participant multiplayer port block.");
+        if (request.Participants.Any(p => p.GamePort >= request.StartPort && p.GamePort <= multiplayerPortLast) ||
+            (request.ObserverGamePort >= request.StartPort && request.ObserverGamePort <= multiplayerPortLast))
+            throw new InvalidOperationException("SC2 listener ports cannot overlap the observer and participant multiplayer port block.");
     }
 
     private static Process StartProcess(ProcessStartInfo startInfo)
