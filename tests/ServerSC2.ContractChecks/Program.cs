@@ -82,7 +82,7 @@ return failures.Count == 0 ? 0 : 1;
 
 static Sc2ServerProfile ValidProfile() => new(
     "sc2-local-1v1", "0.1.0", "5.0.14", "AbyssalReefLE",
-    5000, 5007, 6000, 6024, 4);
+    5000, 5011, 6000, 6024, 4);
 
 static void ValidProfileIsAccepted() =>
     Assert(ValidProfile().Validate().Count == 0, "Expected valid profile.");
@@ -110,9 +110,11 @@ static void LeasesAreDistinct()
     {
         Assert(first!.HostGamePort != first.JoinerGamePort, "The two listeners must differ.");
         Assert(second!.HostGamePort != second.JoinerGamePort, "The two listeners must differ.");
-        Assert(first.HostGamePort != second.HostGamePort && first.HostGamePort != second.JoinerGamePort &&
-            first.JoinerGamePort != second.HostGamePort && first.JoinerGamePort != second.JoinerGamePort,
-            "Concurrent match listener ports collided.");
+        Assert(new[] { first.HostGamePort, first.JoinerGamePort, first.ObserverGamePort }
+            .Intersect(new[] { second.HostGamePort, second.JoinerGamePort, second.ObserverGamePort }).Count() == 0,
+            "Concurrent participant/observer listener ports collided.");
+        Assert(first.ObserverGamePort != first.HostGamePort && first.ObserverGamePort != first.JoinerGamePort,
+            "Observer listener must be distinct from both participant listeners.");
         Assert(first.StartPort != second.StartPort, "Multiplayer block bases collided.");
         Assert(first.StartPort + 7 < second.StartPort || second.StartPort + 7 < first.StartPort,
             "Concurrent multiplayer port blocks overlapped.");
@@ -125,7 +127,7 @@ static void VariableParticipantLease()
 {
     var profile = ValidProfile() with
     {
-        GamePortLast = 5011,
+        GamePortLast = 5015,
         StartPortLast = 6031,
         MaximumParticipantsPerMatch = 3
     };
@@ -137,12 +139,17 @@ static void VariableParticipantLease()
     using (twoPlayer)
     using (threePlayer)
     {
-        Assert(twoPlayer!.ParticipantGamePorts.Count == 2, "Two-participant lease has the wrong listener count.");
-        Assert(threePlayer!.ParticipantGamePorts.Count == 3, "Three-participant lease has the wrong listener count.");
+        Assert(twoPlayer!.ParticipantGamePorts.Count == 2, "Two-participant lease has the wrong participant listener count.");
+        Assert(threePlayer!.ParticipantGamePorts.Count == 3, "Three-participant lease has the wrong participant listener count.");
+        Assert(!twoPlayer.ParticipantGamePorts.Contains(twoPlayer.ObserverGamePort) &&
+            !threePlayer.ParticipantGamePorts.Contains(threePlayer.ObserverGamePort),
+            "Observer listener must not be assigned to a participant.");
         Assert(twoPlayer.MultiplayerPortCount == 9 && threePlayer.MultiplayerPortCount == 9,
             "The lease did not reserve the profile's observer-plus-participant multiplayer footprint.");
-        Assert(twoPlayer.ParticipantGamePorts.Intersect(threePlayer.ParticipantGamePorts).Count() == 0,
-            "Participant listener ranges collided.");
+        Assert(new[] { twoPlayer.ParticipantGamePorts[0], twoPlayer.ParticipantGamePorts[1], twoPlayer.ObserverGamePort }
+            .Intersect(new[] { threePlayer.ParticipantGamePorts[0], threePlayer.ParticipantGamePorts[1],
+                threePlayer.ParticipantGamePorts[2], threePlayer.ObserverGamePort }).Count() == 0,
+            "Participant/observer listener ranges collided.");
         var firstBlock = Enumerable.Range(twoPlayer.StartPort, twoPlayer.MultiplayerPortCount + 1);
         var secondBlock = Enumerable.Range(threePlayer.StartPort, threePlayer.MultiplayerPortCount + 1);
         Assert(!firstBlock.Intersect(secondBlock).Any(), "Multiplayer port blocks collided.");
@@ -204,7 +211,7 @@ static Sc2SessionLaunchRequest ObserverLaunchRequest(int participantCount)
         .ToArray();
     return new Sc2SessionLaunchRequest(
         "match-observer", "session-observer", "0.1.0", "5.0.14", "AbyssalReefLE",
-        6000, Array.AsReadOnly(participants));
+        6000, 5100, Array.AsReadOnly(participants));
 }
 
 static void ObserverPlanIsolatesCreateGame()
@@ -217,8 +224,8 @@ static void ObserverPlanIsolatesCreateGame()
     Assert(plan.Sc2Clients.Count(client => client.HasCreateGameAuthority) == 1,
         "Expected exactly one CreateGame authority.");
     var observer = plan.Sc2Clients.Single(client => client.Role == Sc2ProcessRole.Observer);
-    Assert(observer.ParticipantId is null && observer.GamePort is null && !observer.HasCreateGameAuthority,
-        "Observer must be neutral and must not own CreateGame authority.");
+    Assert(observer.ParticipantId is null && observer.GamePort == 5100 && !observer.HasCreateGameAuthority,
+        "Observer must have its own listener, remain neutral, and not own CreateGame authority.");
     var participants = plan.Sc2Clients.Where(client => client.Role == Sc2ProcessRole.Participant).ToArray();
     Assert(participants[0].HasCreateGameAuthority &&
         participants.Skip(1).All(client => !client.HasCreateGameAuthority),
@@ -843,6 +850,9 @@ static void AdapterMapsAssignment()
     Assert(launchRequest.Participants[0].GamePort != launchRequest.Participants[1].GamePort,
         "Participants must receive distinct SC2 listener ports.");
     Assert(launchRequest.StartPort == 6000, "Expected one shared match-level StartPort base.");
+    Assert(launchRequest.ObserverGamePort == 5002 &&
+        !launchRequest.Participants.Any(p => p.GamePort == launchRequest.ObserverGamePort),
+        "The adapter must pass the independently leased observer listener port.");
     Assert(pool.ActiveLeaseCount == 1, "Port lease was not retained for the active session.");
     adapter.StopAsync("session-001").AsTask().GetAwaiter().GetResult();
     Assert(pool.ActiveLeaseCount == 0, "Port lease was not released after stop.");
