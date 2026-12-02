@@ -234,10 +234,20 @@ def perform_setup_exchange(
     result, event = exchange_protocol(
         connection, request, response, expected_response_type, timeout
     )
-    gate = evaluate_setup_response(result, expected_response_type)
     if event.get("response_parse_error") is not None:
-        gate["passed"] = False
-        gate["response_parse_error"] = event["response_parse_error"]
+        gate = {
+            "passed": False,
+            "response_type": None,
+            "expected_response_type": expected_response_type,
+            "envelope_errors": [],
+            "payload_error": None,
+            "payload_error_name": None,
+            "join_player_id": None,
+            "status": None,
+            "response_parse_error": event["response_parse_error"],
+        }
+    else:
+        gate = evaluate_setup_response(result, expected_response_type)
     event["role"] = role
     event["setup_gate"] = gate
     manifest.setdefault("protocol_exchanges", []).append(event)
