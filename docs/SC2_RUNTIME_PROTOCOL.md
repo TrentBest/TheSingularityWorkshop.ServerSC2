@@ -245,8 +245,10 @@ observer joins from its own process last. Every request/response byte sequence a
 structured acknowledgement is persisted before proceeding; the first failed gate stops
 the sequence. The two participant JoinGame acknowledgements must also contain distinct
 player IDs. The identity gate records both the optional expected ID assertion and the derived
-Participant A target, but deliberately
-does not infer its observer-perspective semantics from the participant IDs. This is a
+Participant A target. Its `observer_join_acknowledged` field means only that SC2
+accepted the JoinGame exchange; `observed_player_id_semantics_validated` and
+`observer_perspective_validated` remain false. The acknowledgement does not prove
+which players or information the observer can see. This is a
 candidate contract-alignment sequence, not live proof of three-client support, PortSet
 semantics, or observer perspective. The setup mode is still opt-in only, and CI never
 launches SC2.
