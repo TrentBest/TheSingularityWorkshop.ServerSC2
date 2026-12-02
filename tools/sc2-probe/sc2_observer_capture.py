@@ -6,7 +6,9 @@ existing protobuf adapters and bounded persistence primitive.
 """
 from __future__ import annotations
 
+import base64
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
@@ -21,14 +23,36 @@ class ObserverCaptureError(RuntimeError):
     """Stable failure for observer transport/lifecycle capture."""
 
 
-def _exchange(connection: Any, request: Any, response: Any, timeout: float) -> Any:
+def _exchange(
+    connection: Any, request: Any, response: Any, timeout: float
+) -> tuple[Any, dict[str, Any]]:
+    """Perform one FIFO-correlated request and retain its exact protobuf bytes."""
     request_type = request.WhichOneof("request")
     if not request_type:
         raise ObserverCaptureError("SC2 observer request has no payload")
+    request_bytes = request.SerializeToString()
     connection.settimeout(timeout)
-    connection.send_binary(request.SerializeToString())
-    response.ParseFromString(connection.recv())
-    return response
+    sent_utc = datetime.now(timezone.utc).isoformat()
+    connection.send_binary(request_bytes)
+    response_bytes = connection.recv()
+    received_utc = datetime.now(timezone.utc).isoformat()
+    response.ParseFromString(response_bytes)
+    response_type = response.WhichOneof("response")
+    request_id = request.id if request.HasField("id") else None
+    response_id = response.id if response.HasField("id") else None
+    event = {
+        "transport": "websocket",
+        "request_id": request_id,
+        "response_id": response_id,
+        "request_type": request_type,
+        "response_type": response_type,
+        "sent_utc": sent_utc,
+        "received_utc": received_utc,
+        "correlation": "one outstanding request per connection; responses consumed in FIFO order",
+        "request_protobuf_base64": base64.b64encode(request_bytes).decode("ascii"),
+        "response_protobuf_base64": base64.b64encode(response_bytes).decode("ascii"),
+    }
+    return response, event
 
 
 def capture_observer_terminal_replay(
@@ -62,6 +86,7 @@ def capture_observer_terminal_replay(
     accepted = tuple(accepted_results)
     terminal_response = None
     observations = 0
+    protocol_exchanges: list[dict[str, Any]] = []
 
     def bounded_request_timeout(stage: str) -> float:
         if cancelled is not None and cancelled():
@@ -79,10 +104,12 @@ def capture_observer_terminal_replay(
             raise ObserverCaptureError("Timed out waiting for observer Status.Ended")
         request = sc2api_pb2.Request()
         request.observation.disable_fog = False
-        response = _exchange(
+        response, exchange = _exchange(
             connection, request, sc2api_pb2.Response(),
             min(request_timeout, remaining),
         )
+        exchange["stage"] = "terminal-observation"
+        protocol_exchanges.append(exchange)
         observations += 1
         if response.WhichOneof("response") != "observation":
             raise ObserverCaptureError("Observer returned a non-Observation response while polling")
@@ -114,10 +141,12 @@ def capture_observer_terminal_replay(
 
     save_request = sc2api_pb2.Request()
     save_request.save_replay.SetInParent()
-    save_response = _exchange(
+    save_response, save_exchange = _exchange(
         connection, save_request, sc2api_pb2.Response(),
         bounded_request_timeout("SaveReplay"),
     )
+    save_exchange["stage"] = "save-replay"
+    protocol_exchanges.append(save_exchange)
     if save_response.WhichOneof("response") != "save_replay":
         raise ObserverCaptureError("SC2API did not return SaveReplay for the observer request")
     if list(getattr(save_response, "error", ())):
@@ -137,10 +166,12 @@ def capture_observer_terminal_replay(
 
     info_request = sc2api_pb2.Request()
     info_request.replay_info.replay_data = replay_bytes
-    info_response = _exchange(
+    info_response, info_exchange = _exchange(
         connection, info_request, sc2api_pb2.Response(),
         bounded_request_timeout("ReplayInfo"),
     )
+    info_exchange["stage"] = "replay-info"
+    protocol_exchanges.append(info_exchange)
     replay_info = extract_replay_info(
         info_response,
         expected_map=expected_map,
@@ -153,5 +184,6 @@ def capture_observer_terminal_replay(
         "terminal_results": terminal,
         "replay_artifact": replay_artifact,
         "replay_info": replay_info,
+        "protocol_exchanges": protocol_exchanges,
         "raw_replay_in_manifest": False,
     }
