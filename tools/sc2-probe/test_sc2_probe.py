@@ -338,6 +338,23 @@ class ProtocolTransportTests(unittest.TestCase):
         self.assertEqual(event["request_id"], 41)
         self.assertEqual(event["response_id"], 41)
 
+    def test_exchange_preserves_malformed_response_bytes_for_audit(self):
+        class MalformedResponse(FakeResponse):
+            def ParseFromString(self, payload):
+                raise ValueError("malformed protobuf fixture")
+
+        socket = FakeSocket(b"\\xff\\x00malformed")
+        response, event = exchange_protocol(
+            socket, FakeRequest(), MalformedResponse(), "ping", 1.0
+        )
+        self.assertIsNone(event["response_type"])
+        self.assertFalse(event["response_parse_succeeded"])
+        self.assertIn("malformed protobuf fixture", event["response_parse_error"])
+        self.assertEqual(
+            base64.b64decode(event["response_protobuf_base64"]),
+            b"\\xff\\x00malformed",
+        )
+
     def test_exchange_preserves_unexpected_response_type_for_audit(self):
         socket = FakeSocket(b'{"type":"create_game"}')
         response, event = exchange_protocol(
