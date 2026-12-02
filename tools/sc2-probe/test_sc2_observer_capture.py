@@ -74,6 +74,17 @@ class FakeConnection:
         return b"fixture-response"
 
 
+class MalformedResponse:
+    def ParseFromString(self, _raw):
+        raise ValueError("malformed observer protobuf fixture")
+
+    def WhichOneof(self, _name):
+        return None
+
+    def HasField(self, _name):
+        return False
+
+
 class FakeSc2:
     Request = Request
     Response = ProtoResponse
@@ -162,6 +173,24 @@ class ObserverCaptureTests(unittest.TestCase):
         self.assertEqual(len(recorded), 1)
         self.assertEqual(recorded[0]["stage"], "terminal-observation")
         self.assertTrue(recorded[0]["request_protobuf_base64"])
+        self.assertTrue(recorded[0]["response_protobuf_base64"])
+
+    def test_exchange_recorder_preserves_malformed_protobuf_before_rejection(self):
+        recorded = []
+        connection = FakeConnection([None])
+        with self.assertRaisesRegex(ObserverCaptureError, "non-Observation response"):
+            capture_observer_terminal_replay(
+                connection, SimpleNamespace(Request=Request, Response=MalformedResponse),
+                expected_player_ids=[1, 2], expected_map="fixture-map",
+                expected_game_version="5.0.17", ended_status=5,
+                undecided_result=0, accepted_results=[1, 2, 3],
+                replay_path=Path("unused.SC2Replay"), timeout_seconds=10,
+                request_timeout=1, poll_interval=0, monotonic=lambda: 0,
+                exchange_recorder=recorded.append,
+            )
+        self.assertEqual(len(recorded), 1)
+        self.assertFalse(recorded[0]["response_parse_succeeded"])
+        self.assertIn("malformed observer protobuf fixture", recorded[0]["response_parse_error"])
         self.assertTrue(recorded[0]["response_protobuf_base64"])
 
     def test_fails_closed_on_timeout(self):
