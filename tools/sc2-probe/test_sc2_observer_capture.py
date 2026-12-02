@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from sc2_evidence_capture import EvidenceError
 from sc2_observer_capture import (
     ObserverCaptureError,
     capture_observer_terminal_replay,
@@ -144,6 +145,24 @@ class ObserverCaptureTests(unittest.TestCase):
         self.assertTrue(all(item["request_protobuf_base64"] for item in exchanges))
         self.assertTrue(all(item["response_protobuf_base64"] for item in exchanges))
         self.assertTrue(all(item["sent_utc"] and item["received_utc"] for item in exchanges))
+
+    def test_exchange_recorder_preserves_terminal_response_before_validation_failure(self):
+        recorded = []
+        connection = FakeConnection([observation(5, [(1, 1)])])
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(EvidenceError, "Missing terminal results"):
+                capture_observer_terminal_replay(
+                    connection, FakeSc2, expected_player_ids=[1, 2],
+                    expected_map="fixture-map", expected_game_version="5.0.17",
+                    ended_status=5, undecided_result=0, accepted_results=[1, 2, 3],
+                    replay_path=Path(directory) / "invalid.SC2Replay",
+                    timeout_seconds=10, request_timeout=1, poll_interval=0,
+                    monotonic=lambda: 0, exchange_recorder=recorded.append,
+                )
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0]["stage"], "terminal-observation")
+        self.assertTrue(recorded[0]["request_protobuf_base64"])
+        self.assertTrue(recorded[0]["response_protobuf_base64"])
 
     def test_fails_closed_on_timeout(self):
         clock = iter([0, 0, 2])
