@@ -355,6 +355,30 @@ class ProtocolTransportTests(unittest.TestCase):
             b"\\xff\\x00malformed",
         )
 
+    def test_setup_gate_persists_malformed_response_bytes_before_rejection(self):
+        class MalformedResponse(FakeResponse):
+            def ParseFromString(self, payload):
+                raise ValueError("malformed setup protobuf fixture")
+
+        socket = FakeSocket(b"malformed-wire-bytes")
+        manifest = {"protocol_exchanges": [], "gates": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "evidence.json"
+            with self.assertRaisesRegex(RuntimeError, "setup gate 'setup_join' failed"):
+                perform_setup_exchange(
+                    socket, FakeRequest(), MalformedResponse(), "join_game", 1.0,
+                    role="observer", gate_name="setup_join", manifest=manifest,
+                    manifest_path=path,
+                )
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        event = saved["protocol_exchanges"][0]
+        self.assertFalse(event["setup_gate"]["passed"])
+        self.assertIn("malformed setup protobuf fixture", event["response_parse_error"])
+        self.assertEqual(
+            base64.b64decode(event["response_protobuf_base64"]),
+            b"malformed-wire-bytes",
+        )
+
     def test_exchange_preserves_unexpected_response_type_for_audit(self):
         socket = FakeSocket(b'{"type":"create_game"}')
         response, event = exchange_protocol(
