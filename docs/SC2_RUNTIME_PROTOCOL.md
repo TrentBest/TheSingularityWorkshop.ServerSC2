@@ -222,17 +222,20 @@ The CI test injects a CreateGame MultiplayerUnsupported response and verifies th
 The probe now has a separately gated live setup mode. The default invocation remains
 ping-only. Live setup requires the additional explicit `--setup-sequence` flag and,
 in addition to the normal trusted executable/install/map/version/output inputs, requires
-an explicit `observed_player_id` (the observer-perspective selector, not an ID
-assigned to the observer), both player race enum values, one shared server PortSet
-pair, and the repeated shared client PortSet pairs. The protocol also defines observer
-perspective 0 as "Everyone" for the separate observer-perspective action, but that does
-not establish that `RequestJoinGame.observed_player_id = 0` has the same semantics.
-The probe records the exact supplied value and leaves its accepted meaning as a live
-proof gate; it does not reject 0 or infer that the observer is observing all players. The same complete PortSet layout is serialized into both player
-JoinGame requests, matching the Blizzard coordinator's shared port-layout behavior.
-No port arithmetic, race, observed-player identity, or PortSet is inferred. All
-explicit ports are range-checked, mutually disjoint, and checked against the three
-local SC2 API listener ports.
+both player race enum values, one shared server PortSet pair, and the repeated shared
+client PortSet pairs. `--observed-player-id` is optional in this participant-hosted
+sequence: when supplied, it is an expected Participant A player-ID assertion. The
+observer target is derived from Participant A's actual JoinGame acknowledgement, then
+that derived ID is sent as `RequestJoinGame.observed_player_id`. This prevents a
+caller-supplied ID from selecting an unrelated player. The separate observer-perspective
+action's documented 0/"Everyone" value does not establish that
+`RequestJoinGame.observed_player_id = 0` has the same semantics. The probe records
+the derived target and leaves the meaning/visibility of that target as a live proof
+gate; it does not infer that the observer sees all players. The same complete PortSet
+layout is serialized into both player JoinGame requests, matching the Blizzard
+coordinator's shared port-layout behavior. No port arithmetic, race, observed-player
+identity, or PortSet is inferred. All explicit ports are range-checked, mutually
+disjoint, and checked against the three local SC2 API listener ports.
 
 The live sequence is reached only after all three launched processes answer RequestPing
 and pass the complete identical-build fingerprint gate. It then opens persistent API
@@ -241,7 +244,8 @@ and joins as a participant, Participant B joins from its own process, and the in
 observer joins from its own process last. Every request/response byte sequence and
 structured acknowledgement is persisted before proceeding; the first failed gate stops
 the sequence. The two participant JoinGame acknowledgements must also contain distinct
-player IDs. The identity gate records the supplied `observed_player_id`, but deliberately
+player IDs. The identity gate records both the optional expected ID assertion and the derived
+Participant A target, but deliberately
 does not infer its observer-perspective semantics from the participant IDs. This is a
 candidate contract-alignment sequence, not live proof of three-client support, PortSet
 semantics, or observer perspective. The setup mode is still opt-in only, and CI never
@@ -255,7 +259,7 @@ python tools/sc2-probe/sc2_probe.py --execute --setup-sequence `
   --executable <SC2.exe> --install-dir <SC2-install-dir> `
   --map <TrustedMap.SC2Map> --expected-version <pinned-version> `
   --output-dir <probe-output> --base-port 5000 `
-  --observed-player-id <observed-player-id> `
+  # Optionally add --observed-player-id <expected-participant-a-id> as an assertion
   --player-1-race <race-enum> --player-2-race <race-enum> `
   --server-ports <game-port,base-port> `
   --client-ports <game-port,base-port>
