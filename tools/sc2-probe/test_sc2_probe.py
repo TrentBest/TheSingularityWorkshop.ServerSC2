@@ -379,6 +379,24 @@ class ProtocolTransportTests(unittest.TestCase):
             b"malformed-wire-bytes",
         )
 
+    def test_exchange_preserves_text_websocket_frame_payload(self):
+        text_payload = '{"type":"ping"}'
+        socket = FakeSocket(text_payload)
+        response, event = exchange_protocol(
+            socket, FakeRequest(), FakeResponse(), "ping", 1.0
+        )
+        self.assertEqual(response.payload["type"], "ping")
+        self.assertEqual(event["response_frame_type"], "text")
+        self.assertEqual(event["response_payload_encoding"], "utf-8")
+        self.assertEqual(
+            base64.b64decode(event["response_payload_base64"]),
+            text_payload.encode("utf-8"),
+        )
+        self.assertEqual(
+            base64.b64decode(event["response_protobuf_base64"]),
+            text_payload.encode("utf-8"),
+        )
+
     def test_exchange_preserves_unexpected_response_type_for_audit(self):
         socket = FakeSocket(b'{"type":"create_game"}')
         response, event = exchange_protocol(
