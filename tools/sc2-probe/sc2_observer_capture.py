@@ -36,16 +36,22 @@ def _exchange(
     connection.send_binary(request_bytes)
     response_bytes = connection.recv()
     received_utc = datetime.now(timezone.utc).isoformat()
-    response.ParseFromString(response_bytes)
-    response_type = response.WhichOneof("response")
+    parse_error = None
+    try:
+        response.ParseFromString(response_bytes)
+    except Exception as exc:
+        parse_error = f"{type(exc).__name__}: {exc}"
+    response_type = response.WhichOneof("response") if parse_error is None else None
     request_id = request.id if request.HasField("id") else None
-    response_id = response.id if response.HasField("id") else None
+    response_id = response.id if parse_error is None and response.HasField("id") else None
     event = {
         "transport": "websocket",
         "request_id": request_id,
         "response_id": response_id,
         "request_type": request_type,
         "response_type": response_type,
+        "response_parse_succeeded": parse_error is None,
+        "response_parse_error": parse_error,
         "sent_utc": sent_utc,
         "received_utc": received_utc,
         "correlation": "one outstanding request per connection; responses consumed in FIFO order",
