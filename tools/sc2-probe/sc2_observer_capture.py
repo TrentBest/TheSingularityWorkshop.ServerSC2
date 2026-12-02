@@ -120,6 +120,10 @@ def capture_observer_terminal_replay(
         if exchange_recorder is not None:
             exchange_recorder(exchange)
         observations += 1
+        if exchange.get("response_parse_error") is not None:
+            raise ObserverCaptureError(
+                f"Observer Observation response could not be parsed: {exchange['response_parse_error']}"
+            )
         if response.WhichOneof("response") != "observation":
             raise ObserverCaptureError("Observer returned a non-Observation response while polling")
         if list(getattr(response, "error", ())):
@@ -158,6 +162,10 @@ def capture_observer_terminal_replay(
     protocol_exchanges.append(save_exchange)
     if exchange_recorder is not None:
         exchange_recorder(save_exchange)
+    if save_exchange.get("response_parse_error") is not None:
+        raise ObserverCaptureError(
+            f"SC2API SaveReplay response could not be parsed: {save_exchange['response_parse_error']}"
+        )
     if save_response.WhichOneof("response") != "save_replay":
         raise ObserverCaptureError("SC2API did not return SaveReplay for the observer request")
     if list(getattr(save_response, "error", ())):
@@ -185,6 +193,10 @@ def capture_observer_terminal_replay(
     protocol_exchanges.append(info_exchange)
     if exchange_recorder is not None:
         exchange_recorder(info_exchange)
+    if info_exchange.get("response_parse_error") is not None:
+        raise ObserverCaptureError(
+            f"SC2API ReplayInfo response could not be parsed: {info_exchange['response_parse_error']}"
+        )
     replay_info = extract_replay_info(
         info_response,
         expected_map=expected_map,
