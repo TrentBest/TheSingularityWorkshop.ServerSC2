@@ -34,8 +34,20 @@ def _exchange(
     connection.settimeout(timeout)
     sent_utc = datetime.now(timezone.utc).isoformat()
     connection.send_binary(request_bytes)
-    response_bytes = connection.recv()
+    response_frame = connection.recv()
     received_utc = datetime.now(timezone.utc).isoformat()
+    if isinstance(response_frame, str):
+        response_bytes = response_frame.encode("utf-8")
+        response_frame_type = "text"
+        response_payload_encoding = "utf-8"
+    elif isinstance(response_frame, (bytes, bytearray, memoryview)):
+        response_bytes = bytes(response_frame)
+        response_frame_type = "binary"
+        response_payload_encoding = "raw"
+    else:
+        raise TypeError(
+            f"Unsupported WebSocket response frame type: {type(response_frame).__name__}"
+        )
     parse_error = None
     try:
         response.ParseFromString(response_bytes)
@@ -46,6 +58,8 @@ def _exchange(
     response_id = response.id if parse_error is None and response.HasField("id") else None
     event = {
         "transport": "websocket",
+        "response_frame_type": response_frame_type,
+        "response_payload_encoding": response_payload_encoding,
         "request_id": request_id,
         "response_id": response_id,
         "request_type": request_type,
@@ -56,6 +70,8 @@ def _exchange(
         "received_utc": received_utc,
         "correlation": "one outstanding request per connection; responses consumed in FIFO order",
         "request_protobuf_base64": base64.b64encode(request_bytes).decode("ascii"),
+        "response_payload_base64": base64.b64encode(response_bytes).decode("ascii"),
+        # Compatibility alias: this is the frame payload, not WebSocket framing.
         "response_protobuf_base64": base64.b64encode(response_bytes).decode("ascii"),
     }
     return response, event
