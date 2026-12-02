@@ -74,6 +74,14 @@ class FakeConnection:
         return b"fixture-response"
 
 
+class TextFrameConnection(FakeConnection):
+    def recv(self):
+        if not self.responses:
+            raise AssertionError("unexpected extra observer request")
+        self.responses.pop(0)
+        return "malformed text websocket frame"
+
+
 class MalformedResponse:
     def ParseFromString(self, _raw):
         raise ValueError("malformed observer protobuf fixture")
@@ -192,6 +200,30 @@ class ObserverCaptureTests(unittest.TestCase):
         self.assertFalse(recorded[0]["response_parse_succeeded"])
         self.assertIn("malformed observer protobuf fixture", recorded[0]["response_parse_error"])
         self.assertTrue(recorded[0]["response_protobuf_base64"])
+
+    def test_exchange_recorder_preserves_text_websocket_frame_payload(self):
+        recorded = []
+        with self.assertRaisesRegex(
+            ObserverCaptureError,
+            "could not be parsed: ValueError: malformed observer protobuf fixture",
+        ):
+            capture_observer_terminal_replay(
+                TextFrameConnection([None]),
+                SimpleNamespace(Request=Request, Response=MalformedResponse),
+                expected_player_ids=[1, 2], expected_map="fixture-map",
+                expected_game_version="5.0.17", ended_status=5,
+                undecided_result=0, accepted_results=[1, 2, 3],
+                replay_path=Path("unused.SC2Replay"), timeout_seconds=10,
+                request_timeout=1, poll_interval=0, monotonic=lambda: 0,
+                exchange_recorder=recorded.append,
+            )
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0]["response_frame_type"], "text")
+        self.assertEqual(recorded[0]["response_payload_encoding"], "utf-8")
+        self.assertEqual(
+            __import__("base64").b64decode(recorded[0]["response_payload_base64"]),
+            b"malformed text websocket frame",
+        )
 
     def test_fails_closed_on_timeout(self):
         clock = iter([0, 0, 2])
