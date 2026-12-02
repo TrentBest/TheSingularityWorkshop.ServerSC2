@@ -374,7 +374,8 @@ def run_participant_hosted_setup_sequence(
             "distinct_player_ids": True,
             "expected_observed_player_id": observed_player_id,
             "derived_observed_player_id": observer_target_id,
-            "observed_player_id_semantics_validated": True,
+            "observed_player_id_semantics_validated": False,
+            "observer_perspective_validated": False,
             "observer_join_acknowledged": manifest["gates"]["setup_observer_join"]["passed"],
         }
         manifest.setdefault("gates", {})["setup_player_identity"] = identity_gate
