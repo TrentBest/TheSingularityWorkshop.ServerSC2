@@ -180,8 +180,9 @@ The probe now has a separate `tools/sc2-probe/sc2_observer_capture.py` helper th
 - rejects response-type mismatches, SC2API errors, missing lifecycle status, and incomplete/undecided/unassigned terminal results;
 - requests `SaveReplay`, enforces the configured byte limit before persistence, and atomically writes the replay with a SHA-256 digest;
 - requests `ReplayInfo` using the captured replay bytes and cross-checks map, game version, and player results against the terminal Observation;
-- retains each terminal Observation, `SaveReplay`, and `ReplayInfo` request/response as Base64-encoded protobuf bytes, with request/response oneof names, UTC timestamps, optional envelope IDs, and the one-outstanding-request FIFO correlation assumption;
-- preserves exact response bytes and a parse-error diagnostic when a WebSocket frame cannot be decoded as a protobuf message; malformed frames are still rejected and never treated as protocol success;
+- retains each terminal Observation, `SaveReplay`, and `ReplayInfo` request/response payload as Base64, with request/response oneof names, UTC timestamps, optional envelope IDs, and the one-outstanding-request FIFO correlation assumption;
+- records whether each received WebSocket frame was binary or text. Binary payloads are retained byte-for-byte; text payloads are encoded as UTF-8 before preservation and carry an explicit encoding label. This is the WebSocket message payload, not the underlying framed network bytes;
+- preserves the received payload and a parse-error diagnostic when a WebSocket frame cannot be decoded as a protobuf message; malformed or text-encoded non-protobuf frames are still rejected and never treated as protocol success;
 - offers an incremental `exchange_recorder` callback immediately after each exchange, before semantic validation, so a caller can durably preserve the raw response even when that response causes a fail-closed rejection;
 - returns replay metadata/digest and the protocol-exchange evidence on success; raw replay bytes are not placed in a JSON manifest.
 
