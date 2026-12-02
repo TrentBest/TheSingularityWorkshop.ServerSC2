@@ -178,7 +178,7 @@ class ObserverCaptureTests(unittest.TestCase):
     def test_exchange_recorder_preserves_malformed_protobuf_before_rejection(self):
         recorded = []
         connection = FakeConnection([None])
-        with self.assertRaisesRegex(ObserverCaptureError, "non-Observation response"):
+        with self.assertRaisesRegex(ObserverCaptureError, "could not be parsed: ValueError: malformed observer protobuf fixture"):
             capture_observer_terminal_replay(
                 connection, SimpleNamespace(Request=Request, Response=MalformedResponse),
                 expected_player_ids=[1, 2], expected_map="fixture-map",
