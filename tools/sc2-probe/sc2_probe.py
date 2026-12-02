@@ -146,16 +146,22 @@ def exchange_protocol(
     connection.send_binary(request_bytes)
     response_bytes = connection.recv()
     received_utc = utc_now()
-    response.ParseFromString(response_bytes)
-    response_type = response.WhichOneof("response")
+    parse_error = None
+    try:
+        response.ParseFromString(response_bytes)
+    except Exception as exc:
+        parse_error = f"{type(exc).__name__}: {exc}"
+    response_type = response.WhichOneof("response") if parse_error is None else None
     request_id = request.id if request.HasField("id") else None
-    response_id = response.id if response.HasField("id") else None
+    response_id = response.id if parse_error is None and response.HasField("id") else None
     event = {
         "transport": "websocket",
         "request_id": request_id,
         "response_id": response_id,
         "request_type": request_type,
         "response_type": response_type,
+        "response_parse_succeeded": parse_error is None,
+        "response_parse_error": parse_error,
         "expected_response_type": expected_response_type,
         "response_type_matches": response_type == expected_response_type,
         "sent_utc": sent_utc,
@@ -229,6 +235,9 @@ def perform_setup_exchange(
         connection, request, response, expected_response_type, timeout
     )
     gate = evaluate_setup_response(result, expected_response_type)
+    if event.get("response_parse_error") is not None:
+        gate["passed"] = False
+        gate["response_parse_error"] = event["response_parse_error"]
     event["role"] = role
     event["setup_gate"] = gate
     manifest.setdefault("protocol_exchanges", []).append(event)
