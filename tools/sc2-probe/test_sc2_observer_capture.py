@@ -19,9 +19,13 @@ class Payload(SimpleNamespace):
 
 class Request:
     def __init__(self):
+        self.id = None
         self.observation = Payload(disable_fog=False)
         self.save_replay = Payload()
         self.replay_info = Payload(replay_data=b"")
+    def HasField(self, name):
+        return name == "id" and self.id is not None
+
     def WhichOneof(self, _name):
         if self.save_replay.present if hasattr(self.save_replay, "present") else False:
             return "save_replay"
@@ -132,6 +136,14 @@ class ObserverCaptureTests(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual(result["observer_observation_count"], 2)
         self.assertFalse(result["raw_replay_in_manifest"])
+        exchanges = result["protocol_exchanges"]
+        self.assertEqual(
+            [item["stage"] for item in exchanges],
+            ["terminal-observation", "terminal-observation", "save-replay", "replay-info"],
+        )
+        self.assertTrue(all(item["request_protobuf_base64"] for item in exchanges))
+        self.assertTrue(all(item["response_protobuf_base64"] for item in exchanges))
+        self.assertTrue(all(item["sent_utc"] and item["received_utc"] for item in exchanges))
 
     def test_fails_closed_on_timeout(self):
         clock = iter([0, 0, 2])
