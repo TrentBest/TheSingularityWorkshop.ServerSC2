@@ -180,9 +180,10 @@ The probe now has a separate `tools/sc2-probe/sc2_observer_capture.py` helper th
 - rejects response-type mismatches, SC2API errors, missing lifecycle status, and incomplete/undecided/unassigned terminal results;
 - requests `SaveReplay`, enforces the configured byte limit before persistence, and atomically writes the replay with a SHA-256 digest;
 - requests `ReplayInfo` using the captured replay bytes and cross-checks map, game version, and player results against the terminal Observation;
-- returns replay metadata/digest only; raw replay bytes are not placed in a JSON manifest.
+- retains each terminal Observation, `SaveReplay`, and `ReplayInfo` request/response as Base64-encoded protobuf bytes, with request/response oneof names, UTC timestamps, optional envelope IDs, and the one-outstanding-request FIFO correlation assumption;
+- returns replay metadata/digest and the protocol-exchange evidence; raw replay bytes are not placed in a JSON manifest.
 
-Fake-transport tests cover progression to Ended, timeout, and oversized replay rejection. This closes the Python probe's transport-to-adapter gap as a reusable helper, but it is **not yet called by `run_probe`**, does not construct the C# `Sc2MatchEvidence` envelope, and is not wired into the production C# host/completion gate. It is not live-SC2 proof. The issue #1 workstream still owns integration into the real match-host lifecycle and assignment-bound C# validation.
+Fake-transport tests cover progression to Ended, timeout, oversized replay rejection, and preservation/order of all raw observer exchanges. This closes the Python probe's transport-to-adapter gap as a reusable helper, but it is **not yet called by `run_probe`**, does not construct the C# `Sc2MatchEvidence` envelope, and is not wired into the production C# host/completion gate. It is not live-SC2 proof. The issue #1 workstream still owns integration into the real match-host lifecycle and assignment-bound C# validation.
 
 
 ### Participant-hosted observer bootstrap topology
