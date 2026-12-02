@@ -242,7 +242,9 @@ class ParticipantHostedSetupSequenceTests(unittest.TestCase):
         self.assertEqual(saved["setup_sequence"]["inputs"]["observed_player_id"], 1)
         self.assertEqual(saved["setup_sequence"]["inputs"]["shared_port_set_layout"]["server_ports"], [5002, 5003])
         self.assertEqual(saved["gates"]["setup_player_identity"]["derived_observed_player_id"], 1)
-        self.assertTrue(saved["gates"]["setup_player_identity"]["observed_player_id_semantics_validated"])
+        self.assertFalse(saved["gates"]["setup_player_identity"]["observed_player_id_semantics_validated"])
+        self.assertFalse(saved["gates"]["setup_player_identity"]["observer_perspective_validated"])
+        self.assertTrue(saved["gates"]["setup_player_identity"]["observer_join_acknowledged"])
         observer_join = self.protocol.Request.FromString(connections["observer"].sent[0])
         self.assertEqual(observer_join.join_game.observed_player_id, 1)
 
