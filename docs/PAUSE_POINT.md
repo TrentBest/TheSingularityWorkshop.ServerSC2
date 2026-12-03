@@ -33,7 +33,7 @@ The trusted package store layout is:
     observer-host-package.json
 ```
 
-Configure `Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot` and `ObserverHostSha256` from trusted host settings. The configured digest is the trust anchor; the manifest is checked package metadata. The runtime re-hashes the executable before launch. Do not copy the observer executable into participant bot packages.
+Configure `Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot` and `ObserverHostSha256` from trusted host settings. The configured digest is the trust anchor; the manifest is checked package metadata. The runtime re-hashes the executable before launch. Do not copy the observer executable into participant bot packages. The repository script `tools/Register-ObserverHostPackage.ps1` verifies the downloaded archive/manifest/executable and atomically stages the digest-named directory without overwriting an existing package; it does not deploy or alter host configuration.
 
 See [observer-host design](OBSERVER_HOST_DESIGN.md) for the complete package and evidence contract.
 
