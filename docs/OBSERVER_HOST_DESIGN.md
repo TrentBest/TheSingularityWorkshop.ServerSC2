@@ -25,14 +25,16 @@ These are independently supervised processes, not necessarily separate physical 
 
 The observer implementation is a separate executable in `TrentBest/TheSingularityWorkshop.SingularityBot`, not an additional mode inside the participant Runner. Its CI Build workflow produces a self-contained Windows x64 executable and a descriptive package manifest.
 
-- CI run: [SingularityBot Build #2504](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47064640485) (all build and test steps passed)
+- CI run: [SingularityBot Build #2508](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47064640485) (all build and test steps passed)
 - Sith policy run: [#2812](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47064640522) (passed)
 - Artifact name: `singularitybot-observer-host-win-x64`
+- Artifact ID: `15699928024`
+- Archive SHA-256: `eac2aa4a4313222c715e4d166686ebddd8dd04900a3fcd06941cc6ef33f7bee5`
 - Artifact ID: `15698808881` (temporary GitHub Actions artifact; expires 2027-01-02)
-- Source commit: `f390da16dd04ff3199f6dd772b579f9eb5e00f72`
+- Source commit: `cdf8e87a6de70389348caf8d31a50923dddfd534`
 - GitHub artifact archive SHA-256: `369155ebbebced53222475a6288b86b3c3b71681fb61702ce80ac0468c21516a`
 - Executable: `SingularityBot.ObserverHost.exe` (74,568,411 bytes)
-- Executable SHA-256: `8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636` (independently recomputed from the downloaded artifact and matched against the embedded manifest)
+- Executable SHA-256: `014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873` (independently recomputed from the downloaded artifact and matched against the embedded manifest)
 
 The trusted host must register the executable under a protected package store using the digest as its package directory:
 
@@ -49,7 +51,7 @@ Register the downloaded CI zip on the host with the repository script:
 .\tools\Register-ObserverHostPackage.ps1 `
   -ArtifactZipPath .\singularitybot-observer-host-win-x64.zip `
   -PackageStoreRoot C:\ServerSC2\observer-packages `
-  -ExpectedSha256 8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636
+  -ExpectedSha256 014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873
 ```
 
 The script accepts exactly the two expected root entries, validates the embedded manifest and executable bytes, creates the digest-named directory using a same-volume staging move, and refuses to overwrite an existing package. It does not modify host configuration, set ACLs, launch SC2, or deploy anything. The package store must still be protected by the host administrator. ServerSC2 CI #440 runs the script against synthetic archives and passes valid registration, idempotency, wrong-pin rejection, and same-size executable-tamper rejection checks.
