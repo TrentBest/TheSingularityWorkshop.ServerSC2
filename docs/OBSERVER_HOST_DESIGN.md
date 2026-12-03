@@ -21,6 +21,34 @@ The number of competitors and their team grouping come from the immutable match 
 
 These are independently supervised processes, not necessarily separate physical machines. A single trusted host can supervise them locally at first. Process and endpoint boundaries should permit later placement on separate workers.
 
+## Host-only observer worker package
+
+The observer implementation is a separate executable in `TrentBest/TheSingularityWorkshop.SingularityBot`, not an additional mode inside the participant Runner. Its CI Build workflow produces a self-contained Windows x64 executable and a descriptive package manifest.
+
+- CI run: [SingularityBot Build #2452](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47061310570)
+- Artifact name: `singularitybot-observer-host-win-x64`
+- Source commit: `d0c39ef548feba9e7fed2518f4aa4b5b726c15b2`
+- Executable SHA-256: `4a54957669782ff9ca9b8dbca336c625a17b438e9b81ee75d3537e599306ba6f`
+
+The trusted host must register the executable under a protected package store using the digest as its package directory:
+
+```text
+<ObserverHostPackageStoreRoot>/
+  <executable-sha256>/
+    SingularityBot.ObserverHost.exe
+    observer-host-package.json
+```
+
+The production composition root requires `Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot` and `ObserverHostSha256`. The digest in trusted host configuration is the trust anchor; the manifest's schema, source commit, runtime, file name, size, and digest are checked as package metadata. The runtime re-hashes the executable immediately before launch. Never place this worker in a participant bot package or accept its path/digest from a match request.
+
+This artifact is a temporary CI build artifact, not a GitHub Release, production registration, or deployment. The host package has not yet been registered on a live SC2 machine.
+
+## Evidence and trust boundary
+
+The worker writes `observer-capture.SC2Replay` and `observer-capture.json`. Its versioned manifest contains the observer/observed player IDs, terminal observation results, ReplayInfo results, replay byte count/SHA-256, map name, game version, data version/build/base build, capture-start timestamp, and terminal-observed timestamp.
+
+The worker manifest and stdout are candidate capture inputs, not authority. ServerSC2 attaches the worker process ID and host-generated observer session ID; checks the worker's observed player ID against the host's participant JoinGame acknowledgement; maps every terminal/replay result back to the immutable participant assignment; checks the trusted expected map name and game version; and independently opens and hashes the replay beneath its host-owned evidence workspace. Only a passing evidence validator can complete the ServerApp session. Evidence workspaces are retained after process shutdown.
+
 ## Bot compatibility and open ladder
 
 ServerSC2 is a host for compatible SC2 bots, not a SingularityBot-only host.
