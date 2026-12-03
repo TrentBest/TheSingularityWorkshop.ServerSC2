@@ -223,6 +223,7 @@ internal static class Sc2ObserverRuntimeContractChecks
     }
 
     [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("linux")]
     private static void WriteExecutable(string path, string content)
     {
         File.WriteAllText(path, content);
