@@ -35,6 +35,10 @@ jobs:
       - name: Test contract TRX report adapter
         working-directory: TheSingularityWorkshop.ServerSC2
         run: python tools/ci/run_unittest_with_trx.py --start-directory tools/ci --pattern 'test_*.py' --output tools-ci-adapter-results.trx
+      - name: Test observer package registration script
+        working-directory: TheSingularityWorkshop.ServerSC2
+        shell: pwsh
+        run: ./tools/ci/Test-ObserverHostPackageRegistration.ps1
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
