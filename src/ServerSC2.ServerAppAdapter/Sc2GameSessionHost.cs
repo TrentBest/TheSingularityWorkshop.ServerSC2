@@ -10,7 +10,14 @@ namespace ServerSC2.ServerAppAdapter;
 public sealed record Sc2GameSessionHostOptions(
     Sc2ServerProfile ServerProfile,
     Sc2ProcessRuntimeOptions ProcessRuntime,
-    string BotPackageStoreRoot);
+    string BotPackageStoreRoot)
+{
+    /// <summary>Protected store containing the self-contained host-only observer package.</summary>
+    public string ObserverHostPackageStoreRoot { get; init; } = string.Empty;
+
+    /// <summary>Trusted SHA-256 pin for SingularityBot.ObserverHost.exe.</summary>
+    public string ObserverHostSha256 { get; init; } = string.Empty;
+}
 
 /// <summary>
 /// Owns the concrete adapter, process runtime, and immutable bot-package resolver as one
@@ -49,9 +56,8 @@ public sealed class Sc2GameSessionHost : IAsyncDisposable
 }
 
 /// <summary>
-/// Composition root for the current two-participant SC2 process runtime. It binds the
-/// host-owned package-store root to FileSystemSc2BotRunnerResolver so callers cannot
-/// accidentally construct the production adapter without immutable build resolution.
+/// Composition root for the two-participant plus neutral-observer SC2 process runtime.
+/// It binds participant and observer executables to host-owned immutable package stores.
 /// </summary>
 public static class Sc2GameSessionHostFactory
 {
@@ -61,6 +67,8 @@ public static class Sc2GameSessionHostFactory
         ArgumentNullException.ThrowIfNull(options.ServerProfile);
         ArgumentNullException.ThrowIfNull(options.ProcessRuntime);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.BotPackageStoreRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.ObserverHostPackageStoreRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.ObserverHostSha256);
 
         var profileErrors = options.ServerProfile.Validate();
         if (profileErrors.Count != 0)
@@ -76,7 +84,7 @@ public static class Sc2GameSessionHostFactory
 
         if (options.ServerProfile.MaximumParticipantsPerMatch != 2)
             throw new InvalidOperationException(
-                "The current process supervisor supports exactly two participants; observer-host topology is not yet integrated.");
+                "The current process supervisor supports exactly two participants and one independent observer.");
 
         if (!string.Equals(
                 options.ServerProfile.MapId,
@@ -90,8 +98,15 @@ public static class Sc2GameSessionHostFactory
             throw new DirectoryNotFoundException(
                 "The configured immutable bot package store does not exist.");
 
+        var observerPackageStoreRoot = Path.GetFullPath(options.ObserverHostPackageStoreRoot);
+        if (!Directory.Exists(observerPackageStoreRoot))
+            throw new DirectoryNotFoundException(
+                "The configured immutable observer host package store does not exist.");
+
         var resolver = new FileSystemSc2BotRunnerResolver(packageStoreRoot);
-        var runtime = new Sc2ProcessSessionRuntime(options.ProcessRuntime, resolver);
+        var observerResolver = new FileSystemSc2ObserverHostResolver(
+            observerPackageStoreRoot, options.ObserverHostSha256);
+        var runtime = new Sc2ProcessSessionRuntime(options.ProcessRuntime, resolver, observerResolver);
         try
         {
             var ports = new Sc2PortLeasePool(options.ServerProfile);
