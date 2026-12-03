@@ -59,11 +59,7 @@ class RecordingTextTestResult(unittest.TextTestResult):
 
     def addExpectedFailure(self, test, err):
         super().addExpectedFailure(test, err)
-        self.checks.append({
-            "name": self._name(test),
-            "status": "notExecuted",
-            "failure": self._failure(err),
-        })
+        self.checks.append({"name": self._name(test), "status": "passed"})
 
     def addUnexpectedSuccess(self, test):
         super().addUnexpectedSuccess(test)
@@ -108,6 +104,12 @@ def run_suite(
     return result
 
 
+def exit_code(result: unittest.result.TestResult) -> int:
+    has_skips = bool(getattr(result, "skipped", []))
+    has_unexpected_successes = bool(getattr(result, "unexpectedSuccesses", []))
+    return 0 if result.wasSuccessful() and result.testsRun > 0 and not has_skips and not has_unexpected_successes else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start-directory", required=True, type=Path)
@@ -120,7 +122,7 @@ def main() -> int:
         pattern=args.pattern,
     )
     result = run_suite(suite, args.output)
-    return 0 if result.wasSuccessful() and result.testsRun > 0 else 1
+    return exit_code(result)
 
 
 if __name__ == "__main__":
