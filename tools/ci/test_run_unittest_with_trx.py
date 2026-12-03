@@ -4,7 +4,8 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from run_unittest_with_trx import NS, exit_code, run_suite
+from contract_report_to_trx import NS
+from run_unittest_with_trx import exit_code, run_suite
 
 
 class PythonTestTrxRunnerTests(unittest.TestCase):
