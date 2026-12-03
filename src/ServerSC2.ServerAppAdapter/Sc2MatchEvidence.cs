@@ -111,7 +111,10 @@ public static class Sc2MatchEvidenceValidator
         ValidateCore(
             evidence, expectedMatchId, expectedSessionId, expectedObserverSessionId,
             expectedAdapterVersion, expectedGameVersion, expectedMapId, expectedMapName,
-            expectedParticipants, artifactValidation: null, maximumReplayBytes, expectedObserverExecutableSha256);
+            expectedParticipants,
+            artifactValidation: null,
+            maximumReplayBytes: maximumReplayBytes,
+            expectedObserverExecutableSha256: expectedObserverExecutableSha256);
 
     /// <summary>
     /// Validates assignment-bound metadata and independently hashes the replay file beneath
