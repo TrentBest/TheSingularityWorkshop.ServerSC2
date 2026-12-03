@@ -67,7 +67,7 @@ internal static class Sc2ObserverHostResolverContractChecks
         try
         {
             action();
-            throw new InvalidOperationException($"Expected resolver to reject {scenario}.");
+            throw new InvalidOperationException("Resolver unexpectedly accepted the substituted package.");
         }
         catch (IOException)
         {
