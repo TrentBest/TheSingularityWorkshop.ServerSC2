@@ -61,6 +61,16 @@ class ReplayPersistenceTests(unittest.TestCase):
             self.assertEqual(result["sha256"], hashlib.sha256(data).hexdigest())
             self.assertEqual(result["size_bytes"], len(data))
 
+    def test_refuses_to_overwrite_existing_replay_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "match.SC2Replay"
+            target.write_bytes(b"original-evidence")
+            with self.assertRaises(EvidenceError) as caught:
+                persist_bounded_replay(b"replacement", target, max_bytes=100)
+            self.assertEqual(caught.exception.code, "SC2_REPLAY_DESTINATION_EXISTS")
+            self.assertEqual(target.read_bytes(), b"original-evidence")
+            self.assertEqual(list(Path(directory).iterdir()), [target])
+
     def test_rejects_oversized_and_empty_replays(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "match.SC2Replay"
