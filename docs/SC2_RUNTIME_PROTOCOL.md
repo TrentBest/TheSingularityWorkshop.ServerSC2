@@ -40,18 +40,37 @@ Source links:
 - https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/blob/development/src/SingularityBot/Program.cs
 - https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/blob/development/src/SingularityBot.Runner/Program.cs
 
-## Current ServerSC2 implementation (legacy runtime)
+## Current ServerSC2 implementation (observer-hosted candidate; not live-proven)
 
-The current `Sc2ProcessSessionRuntime` is deliberately still the old two-player competitor-host implementation:
+The current `Sc2ProcessSessionRuntime` now supervises the two-participant plus neutral-observer candidate topology:
 
-1. It launches two SC2 processes, each with a distinct listener port.
-2. It resolves and launches two runner executables using the injected `ISc2BotRunnerResolver` boundary.
-3. It currently passes SingularityBot-shaped arguments, including `--OpponentId`, and grants CreateGame to one participant runner.
-4. It waits for two runner join markers with distinct player IDs before returning Ready.
-5. Runner result markers remain diagnostics. They can be checked for player-ID consistency and early-exit handling, but they cannot complete a match.
-6. `GetStatusAsync` currently remains Running unless a runner failure is detected. The fail-closed completion gate requires independently validated host-authoritative terminal results AND validated replay evidence; neither evidence source is wired into this runtime.
+1. It resolves and hash-verifies both immutable participant runner packages and the separate host-pinned observer executable before starting any SC2 or runner process.
+2. It launches two participant SC2 clients and a third observer SC2 client, each with a distinct listener port.
+3. It launches the two participant runners. Participant A receives trusted CreateGame/map arguments and joins as an ordinary player; Participant B joins independently. Both emit `SC2_JOINED` acknowledgements.
+4. The host binds each acknowledged SC2 player ID to the immutable participant/build/team assignment. Runner `SC2_RESULT` markers remain diagnostics only and cannot complete a match.
+5. After participant joins, the host launches `SingularityBot.ObserverHost` against the observer listener and passes Participant A's acknowledged player ID as `--observed-player-id`. The worker's readiness marker must echo that exact target and a distinct nonzero observer player ID.
+6. The worker waits for SC2 `Status.Ended`, requires resolved terminal results, saves replay bytes, queries ReplayInfo, and rejects disagreement between terminal-observation and ReplayInfo results.
+7. On successful worker exit, ServerSC2 reads only the fixed `observer-capture.json` and `observer-capture.SC2Replay` files inside its host-owned evidence workspace. It attaches its own observer session/process identity, maps player results through the host JoinGame bindings, and validates the immutable assignment, expected map name, game/build metadata, result set, replay size, and replay digest.
+8. `Sc2ReplayArtifactVerifier` independently reopens and hashes the replay bytes beneath the trusted evidence root. Only a passing `Sc2MatchEvidenceValidator` result allows `GetStatusAsync` to return Completed. Missing, mismatched, tampered, or unverified evidence fails closed.
+9. Shutdown supervises both participant runners, all three SC2 clients, and the observer worker with bounded process-tree cleanup. Evidence workspaces remain retained for explicit host retention policy.
 
-The current supervisor is not observer-hosted, is not a generic arbitrary-bot runner contract, and has not been exercised against live SC2. The trusted artifact resolver implementation, authoritative result source, replay capture, durable evidence, and complete live cleanup proof remain outstanding.
+The runtime is currently limited to exactly two participants. `Sc2MatchProcessPlan` and port-profile contracts can describe larger topologies, but the production runtime and host factory do not enable them. The host runtime requires a trusted `ExpectedMapName`, observer package-store root, and observer executable SHA-256 pin.
+
+### Observer executable package
+
+SingularityBot Build #2452 publishes the self-contained Windows x64 observer worker as the temporary CI artifact `singularitybot-observer-host-win-x64`:
+
+- Source commit: `d0c39ef548feba9e7fed2518f4aa4b5b726c15b2`
+- Executable SHA-256: `4a54957669782ff9ca9b8dbca336c625a17b438e9b81ee75d3537e599306ba6f`
+- Build: https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47061310570
+
+The host resolver expects the executable and `observer-host-package.json` beneath `{ObserverHostPackageStoreRoot}/{sha256}/`. The trusted configuration digest is the trust anchor; the manifest is checked package metadata. No production host package has been registered.
+
+### Verification status
+
+ServerSC2 CI #408 passed the core build, adapter build, preflight checks, TRX adapter checks, and 39/39 contract checks. The new synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then verifies Ready → validated Completed and retained replay evidence. This is supervisor/evidence-path simulation only. **No live SC2 match or real observer handshake has been demonstrated.**
+
+The production runner still uses SingularityBot-specific CLI arguments as a current compatibility bridge; a generic arbitrary-bot runner contract remains separate future work.
 
 ## Port-layout derivation (candidate only)
 
@@ -67,9 +86,9 @@ The current SingularityBot adapter populates only one `client_ports` entry. A th
 
 Reference: https://github.com/Blizzard/s2client-api/blob/master/src/sc2api/sc2_coordinator.cc (`Coordinator::SetupPorts`, `CoordinatorImp::JoinGame`).
 
-## Observer-host target topology (not yet proven)
+## Observer-host target topology (wired, not yet live-proven)
 
-The current candidate topology is one neutral simulation-host/observer process plus one player SC2 process and one bot runner per entrant. Under the runner contract, Participant A—not the observer—creates the game and joins as Participant A; Participant B joins independently; the observer joins separately and is intended to monitor lifecycle/results and capture replay evidence. Competitors must not receive observer/global vision. This topology and its information boundaries remain unproven on a live SC2 build.
+The current candidate topology is one neutral observer SC2 process and one player SC2 process plus one bot runner per entrant. Participant A—not the observer—creates the game and joins as Participant A; Participant B joins independently; the observer worker joins separately after the host has recorded both participant JoinGame acknowledgements. The current worker targets Participant A's acknowledged player ID. Competitors must not receive observer/global vision. The process supervisor and evidence-validation path are implemented and synthetic-process tested, but this topology and its information boundaries remain unproven on a live SC2 build.
 
 The following remain explicit live proof questions:
 
