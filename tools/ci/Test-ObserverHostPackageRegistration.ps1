@@ -82,9 +82,11 @@ try {
 
     $tamperedSource = Join-Path $tempRoot 'tampered-source'
     [System.IO.Directory]::CreateDirectory($tamperedSource) | Out-Null
+    $tamperedBytes = [byte[]]$payload.Clone()
+    $tamperedBytes[0] = $tamperedBytes[0] -bxor 1
     [System.IO.File]::WriteAllBytes(
         (Join-Path $tamperedSource 'SingularityBot.ObserverHost.exe'),
-        [System.Text.Encoding]::UTF8.GetBytes('tampered-observer-package'))
+        $tamperedBytes)
     Copy-Item -LiteralPath (Join-Path $validSource 'observer-host-package.json') -Destination $tamperedSource
     $tamperedArchive = Join-Path $tempRoot 'tampered-package.zip'
     New-TestArchive $tamperedSource $tamperedArchive
