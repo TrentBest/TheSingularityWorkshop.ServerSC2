@@ -808,7 +808,8 @@ static void HostFactoryBindsPackageStore()
 static void HostFactoryRejectsUnsupportedConfiguration()
 {
     var store = Path.Combine(Path.GetTempPath(), "server-sc2-host-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(store);
+    var observerStore = Path.Combine(store, "observer");
+    Directory.CreateDirectory(observerStore);
     try
     {
         var unsupported = ValidProfile() with
