@@ -35,11 +35,11 @@ try {
 
     $manifestEntry = $archive.GetEntry($manifestName)
     $executableEntry = $archive.GetEntry($executableName)
-    if ($manifestEntry.Length -gt 16384 -or $executableEntry.Length -gt 536870912) {
-        throw 'Observer package archive entries exceed the allowed package bounds.'
-    }
     if ($null -eq $manifestEntry -or $null -eq $executableEntry) {
         throw 'Observer package archive is missing a required root entry.'
+    }
+    if ($manifestEntry.Length -gt 16384 -or $executableEntry.Length -gt 536870912) {
+        throw 'Observer package archive entries exceed the allowed package bounds.'
     }
 
     $manifestReader = [System.IO.StreamReader]::new($manifestEntry.Open())
