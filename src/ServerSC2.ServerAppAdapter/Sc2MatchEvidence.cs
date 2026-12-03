@@ -62,7 +62,14 @@ public sealed record Sc2MatchEvidence(
     IReadOnlyList<Sc2ExpectedParticipant> ExpectedParticipants,
     IReadOnlyList<Sc2ParticipantJoinEvidence> JoinBindings,
     IReadOnlyList<Sc2ParticipantResultEvidence> TerminalResults,
-    Sc2ReplayEvidence Replay);
+    Sc2ReplayEvidence Replay)
+{
+    /// <summary>Host-owned SC2 observer client process ID (distinct from the worker process).</summary>
+    public int ObserverClientProcessId { get; init; }
+
+    /// <summary>SHA-256 of the host-pinned observer worker executable used for this capture.</summary>
+    public string ObserverExecutableSha256 { get; init; } = string.Empty;
+}
 
 /// <summary>Immutable validation result. Only the validator can create a passing instance.</summary>
 public sealed class Sc2MatchEvidenceValidation
@@ -99,11 +106,12 @@ public static class Sc2MatchEvidenceValidator
         string expectedMapId,
         string expectedMapName,
         IReadOnlyList<Sc2ExpectedParticipant> expectedParticipants,
-        long maximumReplayBytes = DefaultMaximumReplayBytes) =>
+        long maximumReplayBytes = DefaultMaximumReplayBytes,
+        string? expectedObserverExecutableSha256 = null) =>
         ValidateCore(
             evidence, expectedMatchId, expectedSessionId, expectedObserverSessionId,
             expectedAdapterVersion, expectedGameVersion, expectedMapId, expectedMapName,
-            expectedParticipants, artifactValidation: null, maximumReplayBytes);
+            expectedParticipants, artifactValidation: null, maximumReplayBytes, expectedObserverExecutableSha256);
 
     /// <summary>
     /// Validates assignment-bound metadata and independently hashes the replay file beneath
@@ -120,7 +128,8 @@ public static class Sc2MatchEvidenceValidator
         string expectedMapName,
         IReadOnlyList<Sc2ExpectedParticipant> expectedParticipants,
         string replayEvidenceRoot,
-        long maximumReplayBytes = DefaultMaximumReplayBytes)
+        long maximumReplayBytes = DefaultMaximumReplayBytes,
+        string? expectedObserverExecutableSha256 = null)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         var artifactValidation = evidence.Replay is null
@@ -129,7 +138,7 @@ public static class Sc2MatchEvidenceValidator
         return ValidateCore(
             evidence, expectedMatchId, expectedSessionId, expectedObserverSessionId,
             expectedAdapterVersion, expectedGameVersion, expectedMapId, expectedMapName,
-            expectedParticipants, artifactValidation, maximumReplayBytes);
+            expectedParticipants, artifactValidation, maximumReplayBytes, expectedObserverExecutableSha256);
     }
 
     private static Sc2MatchEvidenceValidation ValidateCore(
@@ -143,7 +152,8 @@ public static class Sc2MatchEvidenceValidator
         string expectedMapName,
         IReadOnlyList<Sc2ExpectedParticipant> expectedParticipants,
         Sc2ReplayArtifactValidation? artifactValidation,
-        long maximumReplayBytes)
+        long maximumReplayBytes,
+        string? expectedObserverExecutableSha256)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         ArgumentNullException.ThrowIfNull(expectedParticipants);
@@ -163,8 +173,15 @@ public static class Sc2MatchEvidenceValidator
         if (!string.Equals(evidence.MatchId, expectedMatchId, StringComparison.Ordinal)) errors.Add("evidence.match-id.mismatch");
         if (!string.Equals(evidence.SessionId, expectedSessionId, StringComparison.Ordinal)) errors.Add("evidence.session-id.mismatch");
         if (!string.Equals(evidence.ObserverSessionId, expectedObserverSessionId, StringComparison.Ordinal) ||
-            evidence.ObserverProcessId <= 0)
+            evidence.ObserverProcessId <= 0 ||
+            evidence.ObserverClientProcessId <= 0 ||
+            evidence.ObserverClientProcessId == evidence.ObserverProcessId)
             errors.Add("evidence.observer-identity.invalid");
+        if (!IsSha256(evidence.ObserverExecutableSha256) ||
+            (expectedObserverExecutableSha256 is not null &&
+             (!IsSha256(expectedObserverExecutableSha256) ||
+              !string.Equals(evidence.ObserverExecutableSha256, expectedObserverExecutableSha256, StringComparison.OrdinalIgnoreCase))))
+            errors.Add("evidence.observer-executable-digest.mismatch");
         if (!string.Equals(evidence.TerminalStatus, "Ended", StringComparison.Ordinal))
             errors.Add("evidence.terminal-status.invalid");
         if (!string.Equals(evidence.AdapterVersion, expectedAdapterVersion, StringComparison.Ordinal)) errors.Add("evidence.adapter-version.mismatch");
