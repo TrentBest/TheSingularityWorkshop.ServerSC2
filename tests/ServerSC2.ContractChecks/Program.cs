@@ -778,17 +778,23 @@ static Sc2ProcessRuntimeOptions ValidRuntimeOptions() => new(
     TimeSpan.FromSeconds(30),
     TimeSpan.FromSeconds(10))
 {
+    ExpectedMapName = "Abyssal Reef LE",
     EvidenceStoreRoot = Path.Combine(Path.GetTempPath(), "server-sc2-runtime-evidence")
 };
 
 static void HostFactoryBindsPackageStore()
 {
     var store = Path.Combine(Path.GetTempPath(), "server-sc2-host-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(store);
+    var observerStore = Path.Combine(store, "observer");
+    Directory.CreateDirectory(observerStore);
     try
     {
         var host = Sc2GameSessionHostFactory.Create(new Sc2GameSessionHostOptions(
-            ValidProfile(), ValidRuntimeOptions(), store));
+            ValidProfile(), ValidRuntimeOptions(), store)
+        {
+            ObserverHostPackageStoreRoot = observerStore,
+            ObserverHostSha256 = new string('a', 64)
+        });
         Assert(host.Adapter.AdapterVersion == ValidProfile().AdapterVersion,
             "The host factory did not bind the configured ServerApp adapter profile.");
         host.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -812,11 +818,19 @@ static void HostFactoryRejectsUnsupportedConfiguration()
             StartPortLast = 6031
         };
         AssertThrows(() => Sc2GameSessionHostFactory.Create(new Sc2GameSessionHostOptions(
-            unsupported, ValidRuntimeOptions(), store)), "exactly two participants");
+            unsupported, ValidRuntimeOptions(), store)
+        {
+            ObserverHostPackageStoreRoot = observerStore,
+            ObserverHostSha256 = new string('a', 64)
+        }), "exactly two participants");
 
         var mismatchedRuntime = ValidRuntimeOptions() with { MapId = "DifferentMap" };
         AssertThrows(() => Sc2GameSessionHostFactory.Create(new Sc2GameSessionHostOptions(
-            ValidProfile(), mismatchedRuntime, store)), "same map");
+            ValidProfile(), mismatchedRuntime, store)
+        {
+            ObserverHostPackageStoreRoot = observerStore,
+            ObserverHostSha256 = new string('a', 64)
+        }), "same map");
     }
     finally
     {
