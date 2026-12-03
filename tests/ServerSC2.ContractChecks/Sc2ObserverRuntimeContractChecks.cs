@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using ServerApp.Core;
@@ -17,7 +18,7 @@ internal static class Sc2ObserverRuntimeContractChecks
 
     private static async Task RunAsync()
     {
-        if (OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("The synthetic process contract currently requires the Linux CI runner.");
 
         var root = Path.Combine(Path.GetTempPath(), "ServerSC2.ObserverRuntimeChecks", Guid.NewGuid().ToString("N"));
@@ -221,12 +222,14 @@ internal static class Sc2ObserverRuntimeContractChecks
         }
     }
 
+    [SupportedOSPlatform("linux")]
     private static void WriteExecutable(string path, string content)
     {
         File.WriteAllText(path, content);
         SetExecutable(path);
     }
 
+    [SupportedOSPlatform("linux")]
     private static void SetExecutable(string path) =>
         File.SetUnixFileMode(path,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
