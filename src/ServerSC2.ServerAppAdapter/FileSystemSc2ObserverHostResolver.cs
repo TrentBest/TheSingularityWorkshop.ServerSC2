@@ -81,6 +81,7 @@ public sealed class FileSystemSc2ObserverHostResolver : ISc2ObserverHostResolver
     private static readonly JsonSerializerOptions ManifestJsonOptions = new()
     {
         PropertyNameCaseInsensitive = false,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 8
     };
