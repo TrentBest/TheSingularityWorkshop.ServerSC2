@@ -32,26 +32,28 @@ ServerSC2 is a host for compatible SC2 bots, not a SingularityBot-only host.
 - ServerSC2 must not copy SingularityBot strategy or require its private CLI flags such as `--OpponentId`. Any SingularityBot-specific adapter belongs in the bot package or an explicit compatibility shim, outside the generic host contract.
 - Artifact resolution and SHA-256 verification remain host-owned. Never accept arbitrary executable paths or command lines from entrant metadata.
 
-## Candidate startup sequence
+## Current implementation sequence (candidate topology; not live-proven)
 
-1. Validate the immutable ServerApp match assignment, all admitted build identities, trusted map/game profile, format, participant count, and team assignments.
-2. Resolve and verify every runner artifact by immutable build identity and SHA-256 before starting any process.
-3. Validate that the selected format and team layout are supported by the pinned SC2 version.
-4. Atomically lease one distinct SC2 listener port per entrant plus one observer listener, and the complete multiplayer PortSet footprint required by the SC2 clients.
-5. Start Participant A's SC2 process with its assigned listener.
-6. Launch Participant A's runner in the versioned create-and-join mode: it connects to its own listener, issues CreateGame for the trusted multiplayer map and exact supported player/team setup, then joins as Participant A.
-7. Start one independent player SC2 process per remaining entrant and launch each runner with only its assigned listener. Each joins the already-created game; no runner receives another entrant's endpoint.
-8. Start the independent observer SC2 process with its own listener and join as observer, initially investigating `observed_player_id = 0` for the all-player observer perspective.
-9. Supply the protocol-derived, correctly constructed match PortSet configuration to each client as required by the pinned SC2 build.
-10. Require observer readiness and every player join acknowledgement. Validate unique player IDs and bind each ID to the immutable entrant/build/team assignment.
-11. Observe authoritative game lifecycle and terminal results from the observer channel. Save replay and diagnostics under the immutable match/session identity.
-12. Stop all runners and SC2 process trees, then release the complete lease on every terminal path.
+The ServerSC2 C# supervisor now wires the following exact two-participant path. It is executable code and synthetic-process tested, but its SC2 handshake and port layout have not yet been proven against a live pinned SC2 installation.
 
-The exact ordering of steps 6–9 may need adjustment to satisfy SC2's multiplayer handshake. Implement the sequence established by live integration proof, not this candidate ordering by assumption.
+1. Validate the immutable ServerApp assignment, exactly two admitted participant builds, trusted map/game profile, and listener-port boundaries.
+2. Resolve and hash-verify both immutable participant runner artifacts and the separately host-pinned observer executable before starting any process.
+3. Create an opaque host-owned evidence workspace and lease two participant listeners, one observer listener, and the current seven-port multiplayer block.
+4. Start both participant SC2 clients and the independent observer SC2 client, each with its own listener.
+5. Start Participant A's runner with the trusted CreateGame/map arguments and Participant B's runner with only its own player listener. Participant A creates the game and joins as an ordinary player; Participant B joins independently.
+6. Wait for both participant JoinGame acknowledgements. The host records each SC2 player ID against the immutable participant/build/team assignment.
+7. Wait for the observer SC2 listener, then launch the host-pinned observer worker. The host supplies Participant A's acknowledged player ID as `--observed-player-id`; it is not guessed from the assignment or accepted from a participant.
+8. Require the worker's observer-join readiness marker to report the same observed player ID and a distinct nonzero observer player ID.
+9. The worker waits for SC2 `Status.Ended`, requires resolved terminal results, saves replay bytes, queries ReplayInfo, and rejects result disagreement between terminal observation and ReplayInfo.
+10. When the worker exits successfully, ServerSC2 reads only the fixed manifest/replay filenames in its own evidence workspace. It attaches the observer process/session identity and immutable assignment, binds result IDs to the host JoinGame acknowledgements, compares trusted map/game/build metadata, and independently reopens and hashes replay bytes.
+11. Only a passing `Sc2MatchEvidenceValidator` result can produce `Completed`. Missing, mismatched, tampered, or unverified evidence fails closed; there is no competitor-hosted fallback.
+12. Stop all runners, observer worker, and SC2 process trees with bounded cleanup. Retain the evidence workspace for explicit host retention/cleanup policy.
+
+The seven-port reservation and `observed_player_id` choice remain candidate protocol assumptions. Synthetic process tests prove supervisor ordering, identity binding, replay hashing, and the fail-closed completion gate—not that Blizzard's pinned SC2 build accepts this topology.
 
 ## Port allocation
 
-The current process-local allocator now leases one distinct SC2 API listener per participant plus one additional observer listener. Its profile capacity and slot stride reserve `MaximumParticipantsPerMatch + 1` listener ports per concurrent match. The SC2-specific launch request carries `ObserverGamePort`, and the process-plan/runtime validators reject listener collisions and overlap with the separately reserved multiplayer block. These are listener-allocation safeguards only; they do not launch an observer or establish that the protocol topology works.
+The process-local allocator leases one distinct SC2 API listener per participant plus one additional observer listener. Its profile capacity and slot stride reserve `MaximumParticipantsPerMatch + 1` listener ports per concurrent match. The production C# runtime now starts the observer SC2 client and the host-pinned worker, and the process-plan/runtime validators reject listener collisions and overlap with the separately reserved multiplayer block. This proves local process orchestration in synthetic tests only; it does not prove the observer PortSet or join handshake works on live SC2.
 
 The current two-participant profile reserves a seven-port multiplayer block using the reference coordinator's arithmetic (one shared port plus server/client PortSet pairs for two participants and the proposed observer). That count is still a candidate reservation, not a validated observer PortSet contract. The source-inspected SingularityBot runner currently supplies one client PortSet, and Blizzard's `ControlImp::RequestJoinGame` source describes its current serialized multiplayer support as 1v1-only. A third observer connection therefore cannot safely be added by simply allocating a listener or extrapolating another client pair. Before changing the production launch topology, derive and live-verify the complete layout from Blizzard's `RequestJoinGame`, `PortSet`, and reference coordinator `SetupPorts` behavior. Determine:
 - the observer's listener port;
@@ -86,7 +88,7 @@ ServerApp remains responsible for generic competition policy and immutable admis
 
 ## Required proof gates
 
-1. **Protocol proof:** Participant A's CreateGame-then-player-join sequence, independent player joins, and independent observer join succeed on the pinned SC2 version; confirm `observed_player_id = 0` semantics.
+1. **Protocol proof:** Participant A's CreateGame-then-player-join sequence, independent player joins, and independent observer join succeed on the pinned SC2 version; verify the current host-participant `observed_player_id` target semantics and whether all-player observation requires a different value.
 2. **Format proof:** prove player/team setup and result semantics for each enabled format (1v1, teams, FFA, multi-team); do not advertise unsupported formats.
 3. **Port proof:** all SC2 clients join one match with the derived PortSet layout; no port collision across concurrent matches.
 4. **Isolation proof:** each bot receives only its own player observation and cannot connect to the observer endpoint or another entrant's listener.
@@ -94,6 +96,6 @@ ServerApp remains responsible for generic competition policy and immutable admis
 6. **Lifecycle proof:** startup, readiness, early exit, timeout, cancellation, match completion, replay save, and cleanup work for variable participant counts.
 7. **Evidence proof:** observer-captured results map to every acknowledged player ID, immutable entrant/build identity, and team assignment; replay and result artifacts are retained and verifiable.
 8. **Compatibility proof:** at least one SingularityBot-based runner and one independent SC2 bot runner can enter the same generic host contract without host-side strategy dependencies.
-9. **CI proof:** fake-runtime contract checks cover variable participant counts, team/format validation, port lease, observer readiness, identity mapping, fail-closed behavior, and partial-start cleanup. Live SC2 proof remains a separate integration gate.
+9. **CI proof:** CI #408 now passes 39/39 contract checks, including a synthetic-process test that starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then validates Ready → Completed and retained replay evidence. This is supervisor simulation, not a live SC2 proof.
 
-Until these gates close, the existing two-process path must not be described as observer-hosted. Do not silently fall back to competitor-hosted matches if observer startup fails; fail closed and report the missing capability.
+The current C# supervisor is now observer-hosted in its implemented process topology, but it must not be described as operational on live SC2 until the protocol, PortSet, visibility, and replay gates close. Do not silently fall back to competitor-hosted matches if observer startup or capture fails; fail closed and report the missing capability.
