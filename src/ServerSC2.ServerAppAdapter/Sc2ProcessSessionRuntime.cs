@@ -110,6 +110,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         string sessionId,
         string gameHostParticipantId,
         Sc2EvidenceWorkspace evidenceWorkspace,
+        string observerHostSha256,
         Sc2SessionLaunchRequest request)
     {
         public string MatchId { get; } = matchId;
@@ -118,6 +119,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         public string AdapterVersion { get; } = request.AdapterVersion;
         public string GameVersion { get; } = request.GameVersion;
         public string MapId { get; } = request.MapId;
+        public string ObserverHostSha256 { get; } = observerHostSha256;
         public DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
         public string ObserverSessionId { get; } = $"observer-{Guid.NewGuid():N}";
         public IReadOnlyList<Sc2ExpectedParticipant> ExpectedParticipants { get; } =
@@ -194,7 +196,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             var workspace = Sc2EvidenceWorkspace.Create(
                 _options.EvidenceStoreRoot, request.MatchId, request.SessionId);
             session = new Session(request.MatchId, request.SessionId,
-                request.Participants.Single(p => p.IsGameHost).ParticipantId, workspace, request);
+                request.Participants.Single(p => p.IsGameHost).ParticipantId, workspace, observerHost.Sha256, request);
             _sessions.Add(request.SessionId, session);
         }
 
@@ -518,7 +520,11 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             session.ExpectedParticipants,
             Array.AsReadOnly(joins),
             Array.AsReadOnly(terminalResults),
-            replay);
+            replay)
+        {
+            ObserverClientProcessId = session.ObserverSc2Process?.Id ?? 0,
+            ObserverExecutableSha256 = session.ObserverHostSha256
+        };
 
         return Sc2MatchEvidenceValidator.Validate(
             evidence,
@@ -530,7 +536,8 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             session.MapId,
             _options.ExpectedMapName,
             session.ExpectedParticipants,
-            session.EvidenceWorkspace.RootPath);
+            session.EvidenceWorkspace.RootPath,
+            expectedObserverExecutableSha256: session.ObserverHostSha256);
     }
 
     private void ValidateMachinePaths()
