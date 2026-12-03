@@ -125,7 +125,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 p.ParticipantId, p.TeamId, p.BotBuild.BuildId, p.BotBuild.ContentSha256)).ToArray());
         internal Sc2EvidenceWorkspace EvidenceWorkspace { get; } = evidenceWorkspace;
         internal Process? ObserverSc2Process { get; set; }
-        internal ObserverWorker? ObserverWorker { get; set;
+        internal ObserverWorker? ObserverWorker { get; set; }
         internal Dictionary<string, Sc2ParticipantJoinEvidence> JoinBindings { get; } = new(StringComparer.Ordinal);
         internal uint? ObserverTargetPlayerId => JoinBindings.TryGetValue(GameHostParticipantId, out var binding)
             ? binding.Sc2PlayerId : null;
