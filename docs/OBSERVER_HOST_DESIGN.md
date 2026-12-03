@@ -43,6 +43,17 @@ The trusted host must register the executable under a protected package store us
     observer-host-package.json
 ```
 
+Register the downloaded CI zip on the host with the repository script:
+
+```powershell
+.\tools\Register-ObserverHostPackage.ps1 `
+  -ArtifactZipPath .\singularitybot-observer-host-win-x64.zip `
+  -PackageStoreRoot C:\ServerSC2\observer-packages `
+  -ExpectedSha256 8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636
+```
+
+The script accepts exactly the two expected root entries, validates the embedded manifest and executable bytes, creates the digest-named directory using a same-volume staging move, and refuses to overwrite an existing package. It does not modify host configuration, set ACLs, launch SC2, or deploy anything. The package store must still be protected by the host administrator.
+
 The production composition root requires `Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot` and `ObserverHostSha256`. The digest in trusted host configuration is the trust anchor; the manifest's schema, source commit, runtime, file name, size, and digest are checked as package metadata. The runtime re-hashes the executable immediately before launch. Never place this worker in a participant bot package or accept its path/digest from a match request.
 
 This artifact is a temporary CI build artifact, not a GitHub Release, production registration, or deployment. The host package has not yet been registered on a live SC2 machine.
