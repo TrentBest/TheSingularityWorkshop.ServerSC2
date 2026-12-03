@@ -80,6 +80,7 @@ internal static class Sc2ObserverRuntimeContractChecks
                 import json
                 import os
                 import sys
+                import time
 
                 args = {}
                 for argument in sys.argv[1:]:
@@ -92,6 +93,7 @@ internal static class Sc2ObserverRuntimeContractChecks
                     f"SC2_OBSERVER_JOINED observerPlayerId=3 observedPlayerId={observed_player_id}",
                     flush=True,
                 )
+                time.sleep(0.25)
 
                 os.makedirs(output_directory, exist_ok=True)
                 replay = b"synthetic-observer-replay-evidence"
