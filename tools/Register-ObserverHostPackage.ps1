@@ -22,7 +22,15 @@ $executableName = 'SingularityBot.ObserverHost.exe'
 $manifestName = 'observer-host-package.json'
 
 Add-Type -AssemblyName System.IO.Compression
-$archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+$archiveStream = [System.IO.File]::OpenRead($archivePath)
+try {
+    $archive = [System.IO.Compression.ZipArchive]::new(
+        $archiveStream, [System.IO.Compression.ZipArchiveMode]::Read, $false)
+}
+catch {
+    $archiveStream.Dispose()
+    throw
+}
 
 try {
     $expectedNames = @($executableName, $manifestName)
@@ -152,4 +160,5 @@ try {
 }
 finally {
     $archive.Dispose()
+    $archiveStream.Dispose()
 }
