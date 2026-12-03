@@ -60,8 +60,8 @@ The runtime is currently limited to exactly two participants. `Sc2MatchProcessPl
 
 SingularityBot Build #2452 publishes the self-contained Windows x64 observer worker as the temporary CI artifact `singularitybot-observer-host-win-x64`:
 
-- Source commit: `d0c39ef548feba9e7fed2518f4aa4b5b726c15b2`
-- Executable SHA-256: `4a54957669782ff9ca9b8dbca336c625a17b438e9b81ee75d3537e599306ba6f`
+- Source commit: `f390da16dd04ff3199f6dd772b579f9eb5e00f72`
+- Executable SHA-256: `8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636`
 - Build: https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47061310570
 
 The host resolver expects the executable and `observer-host-package.json` beneath `{ObserverHostPackageStoreRoot}/{sha256}/`. The trusted configuration digest is the trust anchor; the manifest is checked package metadata. No production host package has been registered.
