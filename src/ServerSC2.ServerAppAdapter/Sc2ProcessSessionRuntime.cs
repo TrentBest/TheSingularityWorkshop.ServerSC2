@@ -69,6 +69,32 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         public string? LastError { get; set; }
     }
 
+    private sealed record ObserverCapturePlayerResult(uint PlayerId, string Result);
+    private sealed record ObserverCaptureManifest(
+        string Schema,
+        uint ObserverPlayerId,
+        uint ObservedPlayerId,
+        string TerminalStatus,
+        IReadOnlyList<ObserverCapturePlayerResult> PlayerResults,
+        IReadOnlyList<ObserverCapturePlayerResult> ReplayPlayerResults,
+        string ReplayPath,
+        long ReplayBytes,
+        string ReplaySha256,
+        string MapName,
+        string GameVersion,
+        string DataVersion,
+        uint DataBuild,
+        uint BaseBuild,
+        DateTimeOffset CapturedAtUtc,
+        DateTimeOffset TerminalObservedAtUtc);
+
+    private static readonly JsonSerializerOptions ObserverManifestJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 16
+    };
+
     private sealed class Runner
     {
         public required Process Process { get; init; }
@@ -331,6 +357,31 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             if (mismatchedResult is not null)
                 return Failed(session, "runner.result-player-mismatch",
                     "A runner's terminal result marker did not match its acknowledged SC2 player ID.");
+
+            if (session.ObserverWorker is not { } observerWorker)
+                return Failed(session, "observer.worker.missing",
+                    "The session has no supervised host-pinned observer worker.");
+            if (session.ObserverSc2Process is { HasExited: true } && !observerWorker.Process.HasExited)
+                return Failed(session, "observer.client.exited",
+                    $"The observer SC2 client exited before capture completed (exit code {SafeExitCode(session.ObserverSc2Process)}).");
+            if (observerWorker.Process.HasExited)
+            {
+                if (SafeExitCode(observerWorker.Process) != 0)
+                    return Failed(session, "observer.worker.exited-with-error",
+                        observerWorker.LastError ?? $"Observer worker exited with code {SafeExitCode(observerWorker.Process)}.");
+
+                try
+                {
+                    var validation = ValidateObserverCapture(session, observerWorker);
+                    return validation.IsValid
+                        ? new(session.MatchId, session.SessionId, GameSessionState.Completed, DateTimeOffset.UtcNow)
+                        : Failed(session, "observer.evidence.invalid", string.Join("; ", validation.Diagnostics));
+                }
+                catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+                {
+                    return Failed(session, "observer.evidence.capture-invalid", exception.Message);
+                }
+            }
 
             // Runner stdout is untrusted input. Even two matching SC2_RESULT markers
             // cannot certify a match outcome. Until an observer-backed evidence source
