@@ -34,7 +34,7 @@ jobs:
         run: python tools/ci/run_unittest_with_trx.py --start-directory tools/sc2-probe --pattern 'test_*.py' --output sc2-probe-preflight-results.trx
       - name: Test contract TRX report adapter
         working-directory: TheSingularityWorkshop.ServerSC2
-        run: python -m unittest discover -s tools/ci -p 'test_*.py'
+        run: python tools/ci/run_unittest_with_trx.py --start-directory tools/ci --pattern 'test_*.py' --output tools-ci-adapter-results.trx
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -62,6 +62,7 @@ jobs:
           name: server-sc2-contract-check-results
           path: |
             TheSingularityWorkshop.ServerSC2/sc2-probe-preflight-results.trx
+            TheSingularityWorkshop.ServerSC2/tools-ci-adapter-results.trx
             TheSingularityWorkshop.ServerSC2/contract-check-results.json
             TheSingularityWorkshop.ServerSC2/contract-check-results.trx
           if-no-files-found: warn
