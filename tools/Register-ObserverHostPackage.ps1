@@ -106,20 +106,24 @@ try {
     }
 
     if (Test-Path -LiteralPath $targetDirectory) {
+        if (-not (Test-Path -LiteralPath $targetDirectory -PathType Container)) {
+            throw 'The pinned observer package path exists but is not a directory.'
+        }
         if (([System.IO.File]::GetAttributes($targetDirectory) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw 'Pinned observer package directory cannot be a reparse point.'
         }
+
         $existingExecutable = Join-Path $targetDirectory $executableName
         $existingManifest = Join-Path $targetDirectory $manifestName
         if (-not (Test-Path -LiteralPath $existingExecutable -PathType Leaf) -or
             -not (Test-Path -LiteralPath $existingManifest -PathType Leaf)) {
             throw 'The pinned package directory already exists but is incomplete; refusing to overwrite it.'
         }
-
         if (([System.IO.File]::GetAttributes($existingExecutable) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -or
             ([System.IO.File]::GetAttributes($existingManifest) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw 'Existing observer package files cannot be reparse points.'
         }
+
         $existingHash = (Get-FileHash -LiteralPath $existingExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
         $existingMetadata = Get-Content -LiteralPath $existingManifest -Raw | ConvertFrom-Json
         $existingSize = (Get-Item -LiteralPath $existingExecutable).Length
@@ -127,50 +131,9 @@ try {
             $existingMetadata.schema -cne 'singularitybot.observer-host-package.v1' -or
             $existingMetadata.runtime -cne 'win-x64' -or
             $existingMetadata.executable -cne $executableName -or
-            $existingMetadata.sourceCommit -notmatch '^[A-Fa-f0-9]{40}
-
-        Write-Output $targetDirectory
-        return
-    }
-
-    if ($PSCmdlet.ShouldProcess($targetDirectory, 'Register verified observer package')) {
-        [System.IO.Directory]::CreateDirectory($storeRoot) | Out-Null
-        if (([System.IO.File]::GetAttributes($storeRoot) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw 'Observer package store root cannot be a reparse point.'
-        }
-
-        $stagingDirectory = Join-Path $storeRoot ('.staging-' + [Guid]::NewGuid().ToString('N'))
-        [System.IO.Directory]::CreateDirectory($stagingDirectory) | Out-Null
-        try {
-            [System.IO.File]::WriteAllBytes((Join-Path $stagingDirectory $executableName), $executableBytes)
-            $manifestStream = $manifestEntry.Open()
-            try {
-                $manifestFile = [System.IO.File]::Create((Join-Path $stagingDirectory $manifestName))
-                try { $manifestStream.CopyTo($manifestFile) }
-                finally { $manifestFile.Dispose() }
-            }
-            finally {
-                $manifestStream.Dispose()
-            }
-
-            [System.IO.Directory]::Move($stagingDirectory, $targetDirectory)
-        }
-        finally {
-            if (Test-Path -LiteralPath $stagingDirectory) {
-                Remove-Item -LiteralPath $stagingDirectory -Recurse -Force
-            }
-        }
-    }
-
-    Write-Output $targetDirectory
-}
-finally {
-    $archive.Dispose()
-    $archiveStream.Dispose()
-}
- -or
+            $existingMetadata.sourceCommit -notmatch '^[A-Fa-f0-9]{40}$' -or
             [long]$existingMetadata.sizeBytes -ne $existingSize -or
-            $existingMetadata.sha256.ToLowerInvariant() -cne $expectedDigest) {
+            ([string]$existingMetadata.sha256).ToLowerInvariant() -cne $expectedDigest) {
             throw 'The pinned package directory already exists with different or invalid content; refusing to overwrite it.'
         }
 
