@@ -193,6 +193,22 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 session.Sc2Processes.Add(StartProcess(startInfo));
             }
 
+            var observerSc2StartInfo = new ProcessStartInfo
+            {
+                FileName = Path.GetFullPath(_options.StarCraftExecutablePath),
+                WorkingDirectory = Path.GetFullPath(_options.StarCraftWorkingDirectory),
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            observerSc2StartInfo.ArgumentList.Add("-listen");
+            observerSc2StartInfo.ArgumentList.Add("127.0.0.1");
+            observerSc2StartInfo.ArgumentList.Add("-port");
+            observerSc2StartInfo.ArgumentList.Add(request.ObserverGamePort.ToString(CultureInfo.InvariantCulture));
+            observerSc2StartInfo.ArgumentList.Add("-displayMode");
+            observerSc2StartInfo.ArgumentList.Add("0");
+            session.ObserverSc2Process = StartProcess(observerSc2StartInfo);
+            session.Sc2Processes.Add(session.ObserverSc2Process);
+
             foreach (var participant in request.Participants)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -266,6 +282,17 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             }
             if (session.ObserverTargetPlayerId is null)
                 throw new InvalidOperationException("The game-host participant has no acknowledged SC2 player identity.");
+
+            await WaitForTcpListenerAsync(
+                request.ObserverGamePort, _options.ObserverJoinTimeout, session.ObserverSc2Process, cancellationToken)
+                .ConfigureAwait(false);
+            observerHost.ValidateFor(observerHost.Sha256);
+            var observerWorker = StartObserverWorker(
+                observerHost, request, session, session.ObserverTargetPlayerId.Value);
+            session.ObserverWorker = observerWorker;
+            await observerWorker.Joined.Task
+                .WaitAsync(_options.ObserverJoinTimeout, cancellationToken)
+                .ConfigureAwait(false);
 
             return new Sc2RuntimeSessionSnapshot(
                 request.MatchId, request.SessionId, GameSessionState.Ready, DateTimeOffset.UtcNow);
