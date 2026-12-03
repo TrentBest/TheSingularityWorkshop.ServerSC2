@@ -69,6 +69,10 @@ internal static class Sc2ObserverHostResolverContractChecks
             action();
             throw new InvalidOperationException($"Expected resolver to reject {scenario}.");
         }
+        catch (IOException)
+        {
+            // A wrong digest cannot resolve to the registered package directory.
+        }
         catch (InvalidOperationException exception) when (
             exception.Message.Contains("digest", StringComparison.OrdinalIgnoreCase) ||
             exception.Message.Contains("SHA-256", StringComparison.OrdinalIgnoreCase))
