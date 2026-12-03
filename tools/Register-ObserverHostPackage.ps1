@@ -27,13 +27,17 @@ $archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
     $expectedNames = @($executableName, $manifestName)
     $actualNames = @($archive.Entries | ForEach-Object { $_.FullName })
-    if ($actualNames.Count -ne 2 -or
-        ($actualNames | Sort-Object) -join '|' -cne ($expectedNames | Sort-Object) -join '|') {
+    $actualNameSet = ($actualNames | Sort-Object) -join '|'
+    $expectedNameSet = ($expectedNames | Sort-Object) -join '|'
+    if ($actualNames.Count -ne 2 -or $actualNameSet -cne $expectedNameSet) {
         throw 'Observer package archive must contain exactly the executable and package manifest at its root.'
     }
 
     $manifestEntry = $archive.GetEntry($manifestName)
     $executableEntry = $archive.GetEntry($executableName)
+    if ($manifestEntry.Length -gt 16384 -or $executableEntry.Length -gt 536870912) {
+        throw 'Observer package archive entries exceed the allowed package bounds.'
+    }
     if ($null -eq $manifestEntry -or $null -eq $executableEntry) {
         throw 'Observer package archive is missing a required root entry.'
     }
@@ -87,7 +91,16 @@ try {
         throw 'Observer executable SHA-256 does not match the trusted expected digest.'
     }
 
+    if (Test-Path -LiteralPath $storeRoot) {
+        if (([System.IO.File]::GetAttributes($storeRoot) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'Observer package store root cannot be a reparse point.'
+        }
+    }
+
     if (Test-Path -LiteralPath $targetDirectory) {
+        if (([System.IO.File]::GetAttributes($targetDirectory) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'Pinned observer package directory cannot be a reparse point.'
+        }
         $existingExecutable = Join-Path $targetDirectory $executableName
         $existingManifest = Join-Path $targetDirectory $manifestName
         if (-not (Test-Path -LiteralPath $existingExecutable -PathType Leaf) -or
