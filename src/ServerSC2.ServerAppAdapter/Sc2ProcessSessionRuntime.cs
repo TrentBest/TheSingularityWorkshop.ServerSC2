@@ -429,6 +429,112 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             throw new InvalidOperationException("SC2 listener ports cannot overlap the observer and participant multiplayer port block.");
     }
 
+    private ObserverWorker StartObserverWorker(
+        Sc2ObserverHostArtifact artifact,
+        Sc2SessionLaunchRequest request,
+        Session session,
+        uint observedPlayerId)
+    {
+        artifact.ValidateFor(artifact.Sha256);
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = Path.GetFullPath(artifact.ExecutablePath),
+            WorkingDirectory = Path.GetFullPath(artifact.PackageRootPath),
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add($"--game-port={request.ObserverGamePort.ToString(CultureInfo.InvariantCulture)}");
+        startInfo.ArgumentList.Add($"--start-port={request.StartPort.ToString(CultureInfo.InvariantCulture)}");
+        startInfo.ArgumentList.Add($"--observed-player-id={observedPlayerId.ToString(CultureInfo.InvariantCulture)}");
+        startInfo.ArgumentList.Add($"--output-directory={session.EvidenceWorkspace.RootPath}");
+        startInfo.ArgumentList.Add($"--timeout-seconds={Math.Clamp((int)Math.Ceiling(_options.ObserverCaptureTimeout.TotalSeconds), 1, 3600)}");
+        startInfo.ArgumentList.Add($"--max-replay-bytes={Sc2MatchEvidenceValidator.DefaultMaximumReplayBytes.ToString(CultureInfo.InvariantCulture)}");
+
+        var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+        var worker = new ObserverWorker
+        {
+            Process = process,
+            ExpectedObservedPlayerId = observedPlayerId
+        };
+        process.OutputDataReceived += (_, eventArgs) => ObserveObserverOutput(worker, eventArgs.Data);
+        process.ErrorDataReceived += (_, eventArgs) =>
+        {
+            if (!string.IsNullOrWhiteSpace(eventArgs.Data))
+                worker.LastError = eventArgs.Data;
+        };
+        process.Exited += (_, _) =>
+        {
+            if (!worker.Joined.Task.IsCompleted)
+                worker.Joined.TrySetException(new InvalidOperationException(
+                    $"Observer worker exited before joining (exit code {SafeExitCode(process)}). {worker.LastError}".Trim()));
+        };
+        if (!process.Start())
+            throw new InvalidOperationException("The host-pinned observer worker process could not be started.");
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return worker;
+    }
+
+    private static void ObserveObserverOutput(ObserverWorker worker, string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+            return;
+
+        const string prefix = "SC2_OBSERVER_JOINED observerPlayerId=";
+        const string observedToken = " observedPlayerId=";
+        if (!line.StartsWith(prefix, StringComparison.Ordinal))
+            return;
+
+        var payload = line[prefix.Length..];
+        var separator = payload.IndexOf(observedToken, StringComparison.Ordinal);
+        if (separator <= 0 ||
+            !uint.TryParse(payload.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var observerId) ||
+            !uint.TryParse(payload.AsSpan(separator + observedToken.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var observedId) ||
+            observerId == 0 ||
+            observedId != worker.ExpectedObservedPlayerId)
+        {
+            worker.Joined.TrySetException(new InvalidDataException(
+                "Observer worker join acknowledgement did not match the host-bound participant player ID."));
+            return;
+        }
+
+        worker.Joined.TrySetResult(new ObserverJoin(observerId, observedId));
+    }
+
+    private static async Task WaitForTcpListenerAsync(
+        int port,
+        TimeSpan timeout,
+        Process process,
+        CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow + timeout;
+        Exception? lastError = null;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (process.HasExited)
+                throw new InvalidOperationException(
+                    $"The observer SC2 client exited before opening its listener (exit code {SafeExitCode(process)}).");
+
+            using var client = new TcpClient();
+            try
+            {
+                await client.ConnectAsync(IPAddress.Loopback, port, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (SocketException exception)
+            {
+                lastError = exception;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException($"The observer SC2 listener on port {port} did not become ready.", lastError);
+    }
+
     private static Process StartProcess(ProcessStartInfo startInfo)
     {
         var process = Process.Start(startInfo);
