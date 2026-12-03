@@ -51,7 +51,7 @@ This artifact is a temporary CI build artifact, not a GitHub Release, production
 
 The worker writes `observer-capture.SC2Replay` and `observer-capture.json`. Its versioned manifest contains the observer/observed player IDs, terminal observation results, ReplayInfo results, replay byte count/SHA-256, map name, game version, data version/build/base build, capture-start timestamp, and terminal-observed timestamp.
 
-The worker manifest and stdout are candidate capture inputs, not authority. ServerSC2 attaches the worker process ID and host-generated observer session ID; checks the worker's observed player ID against the host's participant JoinGame acknowledgement; maps every terminal/replay result back to the immutable participant assignment; checks the trusted expected map name and game version; and independently opens and hashes the replay beneath its host-owned evidence workspace. Only a passing evidence validator can complete the ServerApp session. Evidence workspaces are retained after process shutdown.
+The worker manifest and stdout are candidate capture inputs, not authority. ServerSC2 attaches a host-generated observer session ID, the observer-worker PID, the observer SC2-client PID, and the host-pinned observer executable SHA-256; checks the worker's observed player ID against the host's participant JoinGame acknowledgement; maps every terminal/replay result back to the immutable participant assignment; checks the trusted expected map name and game version; and independently opens and hashes the replay beneath its host-owned evidence workspace. Only a passing evidence validator can complete the ServerApp session. Evidence workspaces are retained after process shutdown.
 
 ## Bot compatibility and open ladder
 
