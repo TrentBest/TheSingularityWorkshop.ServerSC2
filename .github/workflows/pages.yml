@@ -1,11 +1,9 @@
 name: Publish ServerSC2 Pages
 
+# Pages publication is an explicit, governed action. CiAi may dispatch this
+# workflow after its policy and human-approval gates; source pushes alone
+# must never publish the site.
 on:
-  push:
-    branches: [development]
-    paths:
-      - "site/**"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
