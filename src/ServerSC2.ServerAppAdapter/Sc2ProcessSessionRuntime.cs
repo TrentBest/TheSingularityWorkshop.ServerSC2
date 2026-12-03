@@ -1,5 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ServerApp.Core;
 
 namespace ServerSC2.ServerAppAdapter;
@@ -13,6 +17,15 @@ public sealed record Sc2ProcessRuntimeOptions(
     TimeSpan RunnerJoinTimeout,
     TimeSpan ProcessStopTimeout)
 {
+    /// <summary>Trusted ReplayInfo map name expected from the configured map.</summary>
+    public string ExpectedMapName { get; init; } = string.Empty;
+
+    /// <summary>Bounded wait for the observer client and worker to join the active match.</summary>
+    public TimeSpan ObserverJoinTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Maximum lifetime of one observer capture worker, capped at one hour.</summary>
+    public TimeSpan ObserverCaptureTimeout { get; init; } = TimeSpan.FromHours(1);
+
     /// <summary>Trusted host-owned root for retained per-session SC2 evidence.</summary>
     public string EvidenceStoreRoot { get; init; } = string.Empty;
 
@@ -23,7 +36,11 @@ public sealed record Sc2ProcessRuntimeOptions(
         if (string.IsNullOrWhiteSpace(StarCraftWorkingDirectory)) errors.Add("runtime.sc2-working-directory.required");
         if (string.IsNullOrWhiteSpace(MapId)) errors.Add("runtime.map-id.required");
         if (string.IsNullOrWhiteSpace(MapPath)) errors.Add("runtime.map-path.required");
+        if (string.IsNullOrWhiteSpace(ExpectedMapName)) errors.Add("runtime.map-name.required");
         if (RunnerJoinTimeout <= TimeSpan.Zero) errors.Add("runtime.join-timeout.invalid");
+        if (ObserverJoinTimeout <= TimeSpan.Zero) errors.Add("runtime.observer-join-timeout.invalid");
+        if (ObserverCaptureTimeout <= TimeSpan.Zero || ObserverCaptureTimeout > TimeSpan.FromHours(1))
+            errors.Add("runtime.observer-capture-timeout.invalid");
         if (ProcessStopTimeout <= TimeSpan.Zero) errors.Add("runtime.stop-timeout.invalid");
         if (string.IsNullOrWhiteSpace(EvidenceStoreRoot)) errors.Add("runtime.evidence-store-root.required");
         return Array.AsReadOnly(errors.ToArray());
@@ -41,6 +58,16 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
 {
     private sealed record RunnerJoin(uint PlayerId, DateTimeOffset JoinedAtUtc);
     private sealed record RunnerResult(uint PlayerId, string Result);
+    private sealed record ObserverJoin(uint ObserverPlayerId, uint ObservedPlayerId);
+
+    private sealed class ObserverWorker
+    {
+        public required Process Process { get; init; }
+        public required uint ExpectedObservedPlayerId { get; init; }
+        public TaskCompletionSource<ObserverJoin> Joined { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? LastError { get; set; }
+    }
 
     private sealed class Runner
     {
@@ -53,12 +80,26 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
     }
 
     private sealed class Session(
-        string matchId, string sessionId, string gameHostParticipantId, Sc2EvidenceWorkspace evidenceWorkspace)
+        string matchId,
+        string sessionId,
+        string gameHostParticipantId,
+        Sc2EvidenceWorkspace evidenceWorkspace,
+        Sc2SessionLaunchRequest request)
     {
         public string MatchId { get; } = matchId;
         public string SessionId { get; } = sessionId;
         public string GameHostParticipantId { get; } = gameHostParticipantId;
+        public string AdapterVersion { get; } = request.AdapterVersion;
+        public string GameVersion { get; } = request.GameVersion;
+        public string MapId { get; } = request.MapId;
+        public DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
+        public string ObserverSessionId { get; } = $"observer-{Guid.NewGuid():N}";
+        public IReadOnlyList<Sc2ExpectedParticipant> ExpectedParticipants { get; } =
+            Array.AsReadOnly(request.Participants.Select(p => new Sc2ExpectedParticipant(
+                p.ParticipantId, p.TeamId, p.BotBuild.BuildId, p.BotBuild.ContentSha256)).ToArray());
         internal Sc2EvidenceWorkspace EvidenceWorkspace { get; } = evidenceWorkspace;
+        internal Process? ObserverSc2Process { get; set; }
+        internal ObserverWorker? ObserverWorker { get; set;
         internal Dictionary<string, Sc2ParticipantJoinEvidence> JoinBindings { get; } = new(StringComparer.Ordinal);
         internal uint? ObserverTargetPlayerId => JoinBindings.TryGetValue(GameHostParticipantId, out var binding)
             ? binding.Sc2PlayerId : null;
@@ -70,13 +111,15 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
 
     private readonly Sc2ProcessRuntimeOptions _options;
     private readonly ISc2BotRunnerResolver _runnerResolver;
+    private readonly ISc2ObserverHostResolver? _observerHostResolver;
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private bool _disposed;
 
     public Sc2ProcessSessionRuntime(
         Sc2ProcessRuntimeOptions options,
-        ISc2BotRunnerResolver runnerResolver)
+        ISc2BotRunnerResolver runnerResolver,
+        ISc2ObserverHostResolver? observerHostResolver = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(runnerResolver);
@@ -85,6 +128,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             throw new ArgumentException($"Invalid SC2 process runtime options: {string.Join(", ", errors)}", nameof(options));
         _options = options;
         _runnerResolver = runnerResolver;
+        _observerHostResolver = observerHostResolver;
     }
 
     public async ValueTask<Sc2RuntimeSessionSnapshot> StartAsync(
@@ -96,6 +140,9 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         if (!string.Equals(request.MapId, _options.MapId, StringComparison.Ordinal))
             throw new InvalidOperationException("The match assignment map does not match the trusted runtime map profile.");
         ValidateMachinePaths();
+        var observerHost = _observerHostResolver?.ResolveObserverHost()
+            ?? throw new InvalidOperationException("A host-pinned observer executable resolver is required.");
+        observerHost.ValidateFor(observerHost.Sha256);
 
         // Resolve and verify every immutable build before starting even the SC2 client
         // processes. A missing, substituted, or modified definition must fail admission.
@@ -121,7 +168,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             var workspace = Sc2EvidenceWorkspace.Create(
                 _options.EvidenceStoreRoot, request.MatchId, request.SessionId);
             session = new Session(request.MatchId, request.SessionId,
-                request.Participants.Single(p => p.IsGameHost).ParticipantId, workspace);
+                request.Participants.Single(p => p.IsGameHost).ParticipantId, workspace, request);
             _sessions.Add(request.SessionId, session);
         }
 
