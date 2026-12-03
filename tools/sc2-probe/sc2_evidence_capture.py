@@ -115,7 +115,15 @@ def persist_bounded_replay(
             raise EvidenceError("SC2_REPLAY_PARTIAL_WRITE", "Persisted replay size does not match response size")
         if cancelled is not None and cancelled():
             raise EvidenceError("SC2_REPLAY_CAPTURE_CANCELLED", "Replay persistence was cancelled")
-        os.replace(temporary, target)
+        # Publish without replacing an existing artifact: a replay path is an immutable evidence identity.
+        try:
+            os.link(temporary, target)
+        except FileExistsError as exc:
+            raise EvidenceError(
+                "SC2_REPLAY_DESTINATION_EXISTS",
+                "Replay artifact destination already exists",
+            ) from exc
+        os.unlink(temporary)
         temporary = None
         return {
             "path": str(target),
