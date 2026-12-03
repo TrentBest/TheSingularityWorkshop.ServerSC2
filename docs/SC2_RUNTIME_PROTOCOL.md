@@ -58,7 +58,7 @@ The runtime is currently limited to exactly two participants. `Sc2MatchProcessPl
 
 ### Observer executable package
 
-SingularityBot Build #2452 publishes the self-contained Windows x64 observer worker as the temporary CI artifact `singularitybot-observer-host-win-x64`:
+SingularityBot Build #2504 publishes the self-contained Windows x64 observer worker as the temporary CI artifact `singularitybot-observer-host-win-x64`:
 
 - Source commit: `f390da16dd04ff3199f6dd772b579f9eb5e00f72`
 - Executable SHA-256: `8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636`
@@ -68,7 +68,7 @@ The host resolver expects the executable and `observer-host-package.json` beneat
 
 ### Verification status
 
-ServerSC2 CI #408 passed the core build, adapter build, preflight checks, TRX adapter checks, and 39/39 contract checks. The new synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then verifies Ready → validated Completed and retained replay evidence. This is supervisor/evidence-path simulation only. **No live SC2 match or real observer handshake has been demonstrated.**
+ServerSC2 CI #418 passed the core build, adapter build, preflight checks, TRX adapter checks, and 39/39 contract checks. The new synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then verifies Ready → validated Completed and retained replay evidence. This is supervisor/evidence-path simulation only. **No live SC2 match or real observer handshake has been demonstrated.**
 
 The production runner still uses SingularityBot-specific CLI arguments as a current compatibility bridge; a generic arbitrary-bot runner contract remains separate future work.
 
