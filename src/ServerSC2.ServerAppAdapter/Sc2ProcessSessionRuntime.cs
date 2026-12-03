@@ -633,8 +633,12 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             TryKill(runner.Process);
         foreach (var process in session.Sc2Processes)
             TryKill(process);
+        if (session.ObserverWorker is { } observerWorker)
+            TryKill(observerWorker.Process);
 
-        var processes = session.Runners.Select(r => r.Process).Concat(session.Sc2Processes);
+        var processes = session.Runners.Select(r => r.Process).Concat(session.Sc2Processes).ToList();
+        if (session.ObserverWorker is { } worker)
+            processes.Add(worker.Process);
         foreach (var process in processes)
         {
             try
