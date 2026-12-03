@@ -58,6 +58,10 @@ The production composition root requires \`Sc2GameSessionHostOptions.ObserverHos
 
 This artifact is a temporary CI build artifact, not a GitHub Release, production registration, or deployment. The host package has not yet been registered on a live SC2 machine.
 
+## ServerApp composition boundary
+
+`Sc2GameSessionHostFactory` composes the ServerSC2 adapter and process runtime from trusted host options; it does not itself register a ServerApp role or publish an Experience MicroBundle. ServerApp keeps `IGameSessionAdapter` game-neutral and expects the SC2-specific integration to be supplied through an approved composition boundary. No ServerApp role registration, Experiences MicroBundle publication, or live host configuration is claimed by this work. Those are separate integration steps after the local SC2 process/evidence path is proven.
+
 ## Evidence and trust boundary
 
 The worker writes `observer-capture.SC2Replay` and `observer-capture.json`. Its versioned manifest contains the observer/observed player IDs, terminal observation results, ReplayInfo results, replay byte count/SHA-256, map name, game version, data version/build/base build, capture-start timestamp, and terminal-observed timestamp.
