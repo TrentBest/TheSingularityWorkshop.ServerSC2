@@ -25,10 +25,14 @@ These are independently supervised processes, not necessarily separate physical 
 
 The observer implementation is a separate executable in `TrentBest/TheSingularityWorkshop.SingularityBot`, not an additional mode inside the participant Runner. Its CI Build workflow produces a self-contained Windows x64 executable and a descriptive package manifest.
 
-- CI run: [SingularityBot Build #2452](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47061310570)
+- CI run: [SingularityBot Build #2504](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47064640485) (all build and test steps passed)
+- Sith policy run: [#2812](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47064640522) (passed)
 - Artifact name: `singularitybot-observer-host-win-x64`
-- Source commit: `d0c39ef548feba9e7fed2518f4aa4b5b726c15b2`
-- Executable SHA-256: `4a54957669782ff9ca9b8dbca336c625a17b438e9b81ee75d3537e599306ba6f`
+- Artifact ID: `15698808881` (temporary GitHub Actions artifact; expires 2027-01-02)
+- Source commit: `f390da16dd04ff3199f6dd772b579f9eb5e00f72`
+- GitHub artifact archive SHA-256: `369155ebbebced53222475a6288b86b3c3b71681fb61702ce80ac0468c21516a`
+- Executable: `SingularityBot.ObserverHost.exe` (74,568,411 bytes)
+- Executable SHA-256: `8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636` (independently recomputed from the downloaded artifact and matched against the embedded manifest)
 
 The trusted host must register the executable under a protected package store using the digest as its package directory:
 
