@@ -68,8 +68,8 @@ internal static class Sc2ObserverRuntimeContractChecks
             var definitionDigest = Hash(File.ReadAllBytes(definitionPath));
             var botArtifact = new Sc2BotRunnerArtifact(
                 botPackageRoot,
-                "runner.py",
-                "bot-definition.json",
+                runnerPath,
+                definitionPath,
                 buildDigest,
                 runnerDigest,
                 definitionDigest);
