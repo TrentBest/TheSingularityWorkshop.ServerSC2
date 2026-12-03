@@ -18,8 +18,8 @@
 - ServerSC2 CI #408 passed: [run](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47063823457). Core build, adapter build, Python preflight tests, TRX adapter tests, and **39/39 contract checks** passed.
 - The new synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then exercises Ready → validated Completed and retained replay evidence. It proves local supervisor/evidence orchestration only; it does not launch StarCraft II.
 - SingularityBot Build #2452 passed: [run](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47061310570). It publishes a self-contained Windows x64 observer worker package.
-- Observer executable SHA-256: `4a54957669782ff9ca9b8dbca336c625a17b438e9b81ee75d3537e599306ba6f`.
-- Package artifact name: `singularitybot-observer-host-win-x64`; source commit: `d0c39ef548feba9e7fed2518f4aa4b5b726c15b2`. It is a temporary CI artifact, not a release. The host package has not been registered on a live SC2 machine.
+- Observer executable SHA-256: `8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636`.
+- Package artifact name: `singularitybot-observer-host-win-x64`; source commit: `f390da16dd04ff3199f6dd772b579f9eb5e00f72`. It is a temporary CI artifact, not a release. The host package has not been registered on a live SC2 machine.
 - **No live SC2 observer join, terminal result capture, replay save/read, controlled visibility proof, or end-to-end match has been demonstrated.** Do not make a live-operational support claim yet.
 
 ## Host package registration
@@ -28,7 +28,7 @@ The trusted package store layout is:
 
 ```text
 <ObserverHostPackageStoreRoot>/
-  4a54957669782ff9ca9b8dbca336c625a17b438e9b81ee75d3537e599306ba6f/
+  8fe047a37b6e24a31faa1029c3203fcebbe0416bdfa7490e5e42ef307f01d636/
     SingularityBot.ObserverHost.exe
     observer-host-package.json
 ```
