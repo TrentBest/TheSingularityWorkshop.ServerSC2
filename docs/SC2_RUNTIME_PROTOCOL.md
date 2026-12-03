@@ -62,7 +62,7 @@ SingularityBot Build #2508 publishes the self-contained Windows x64 observer wor
 
 - Source commit: `cdf8e87a6de70389348caf8d31a50923dddfd534`
 - Executable SHA-256: `014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873`
-- Build: https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47061310570
+- Build: https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47067162889
 
 The host resolver expects the executable and `observer-host-package.json` beneath `{ObserverHostPackageStoreRoot}/{sha256}/`. The trusted configuration digest is the trust anchor; the manifest is checked package metadata. No production host package has been registered.
 
