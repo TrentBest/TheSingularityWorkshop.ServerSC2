@@ -446,7 +446,11 @@ static Sc2MatchEvidence ValidMatchEvidence()
             new Sc2ParticipantJoinEvidence("p1", 1, now),
             new Sc2ParticipantJoinEvidence("p2", 2, now)
         ],
-        Array.AsReadOnly(terminal), replay);
+        Array.AsReadOnly(terminal), replay)
+    {
+        ObserverClientProcessId = 1235,
+        ObserverExecutableSha256 = new string('c', 64)
+    };
 }
 
 static Sc2MatchEvidenceValidation ValidateEvidence(
@@ -472,7 +476,8 @@ static Sc2MatchEvidenceValidation ValidateEvidence(
                 new Sc2ExpectedParticipant("p1", "team-a", "build-a", new string('a', 64)),
                 new Sc2ExpectedParticipant("p2", "team-b", "build-b", new string('b', 64))
             ],
-            root);
+            root,
+            expectedObserverExecutableSha256: new string('c', 64));
     }
     finally { Directory.Delete(root, recursive: true); }
 }
@@ -642,6 +647,14 @@ static void EvidenceRejectsProvenanceFailures()
     var wrongObserver = evidence with { ObserverSessionId = "unrelated-observer" };
     Assert(ValidateEvidence(wrongObserver).Diagnostics.Contains("evidence.observer-identity.invalid"),
         "Observer session identity mismatch was not rejected.");
+
+    var missingObserverClient = evidence with { ObserverClientProcessId = 0 };
+    Assert(ValidateEvidence(missingObserverClient).Diagnostics.Contains("evidence.observer-identity.invalid"),
+        "Missing observer SC2 client process identity was not rejected.");
+
+    var wrongObserverExecutable = evidence with { ObserverExecutableSha256 = new string('d', 64) };
+    Assert(ValidateEvidence(wrongObserverExecutable).Diagnostics.Contains("evidence.observer-executable-digest.mismatch"),
+        "Observer executable digest mismatch was not rejected.");
 
     var nonTerminal = evidence with { TerminalStatus = "InGame" };
     Assert(ValidateEvidence(nonTerminal).Diagnostics.Contains("evidence.terminal-status.invalid"),
