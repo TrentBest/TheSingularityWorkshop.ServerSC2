@@ -436,6 +436,103 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         lock (_gate) _sessions.Clear();
     }
 
+    private Sc2MatchEvidenceValidation ValidateObserverCapture(Session session, ObserverWorker worker)
+    {
+        var manifestPath = Path.Combine(session.EvidenceWorkspace.RootPath, "observer-capture.json");
+        if (!File.Exists(manifestPath))
+            throw new FileNotFoundException("The observer capture manifest was not written.", manifestPath);
+
+        var manifest = JsonSerializer.Deserialize<ObserverCaptureManifest>(
+            File.ReadAllText(manifestPath), ObserverManifestJsonOptions)
+            ?? throw new InvalidDataException("The observer capture manifest is empty.");
+
+        var joined = worker.Joined.Task.IsCompletedSuccessfully
+            ? worker.Joined.Task.Result
+            : throw new InvalidDataException("The observer worker did not produce a successful join acknowledgement.");
+        if (!string.Equals(manifest.Schema, "singularitybot.observer-capture.v1", StringComparison.Ordinal) ||
+            manifest.ObserverPlayerId != joined.ObserverPlayerId ||
+            manifest.ObservedPlayerId != session.ObserverTargetPlayerId ||
+            manifest.ObservedPlayerId != joined.ObservedPlayerId ||
+            manifest.ObserverPlayerId == 0 ||
+            session.JoinBindings.Values.Any(binding => binding.Sc2PlayerId == manifest.ObserverPlayerId))
+            throw new InvalidDataException("The observer manifest identity does not match the host-supervised observer and participant join bindings.");
+
+        if (!string.Equals(manifest.TerminalStatus, "Ended", StringComparison.Ordinal) ||
+            !string.Equals(manifest.ReplayPath, "observer-capture.SC2Replay", StringComparison.Ordinal))
+            throw new InvalidDataException("The observer manifest does not describe the required terminal capture artifact.");
+
+        if (manifest.CapturedAtUtc.Offset != TimeSpan.Zero ||
+            manifest.TerminalObservedAtUtc.Offset != TimeSpan.Zero ||
+            manifest.CapturedAtUtc < session.StartedAtUtc ||
+            manifest.TerminalObservedAtUtc < manifest.CapturedAtUtc)
+            throw new InvalidDataException("The observer capture timestamps are invalid or outside the active session.");
+
+        if (manifest.PlayerResults is null || manifest.PlayerResults.Count != session.ExpectedParticipants.Count ||
+            manifest.PlayerResults.Any(result => result is null))
+            throw new InvalidDataException("The observer manifest has an invalid terminal result collection.");
+        if (manifest.ReplayPlayerResults is null || manifest.ReplayPlayerResults.Count != session.ExpectedParticipants.Count ||
+            manifest.ReplayPlayerResults.Any(result => result is null))
+            throw new InvalidDataException("The observer manifest has an invalid ReplayInfo result collection.");
+
+        var joins = session.JoinBindings.Values.ToArray();
+        var terminalResults = manifest.PlayerResults.Select(result =>
+        {
+            var binding = joins.SingleOrDefault(join => join.Sc2PlayerId == result.PlayerId)
+                ?? throw new InvalidDataException("A terminal result references a player outside the admitted participant joins.");
+            return new Sc2ParticipantResultEvidence(binding.ParticipantId, result.PlayerId, result.Result);
+        }).ToArray();
+
+        var replayResults = manifest.ReplayPlayerResults.Select(result =>
+            new Sc2ReplayPlayerResult(result.PlayerId, result.Result)).ToArray();
+
+        var replay = new Sc2ReplayEvidence(
+            "observer-capture",
+            "observer-capture.SC2Replay",
+            manifest.ReplayBytes,
+            manifest.ReplaySha256,
+            manifest.ReplaySha256,
+            manifest.MapName,
+            manifest.GameVersion,
+            manifest.DataVersion,
+            manifest.DataBuild,
+            manifest.BaseBuild,
+            Array.AsReadOnly(replayResults));
+
+        var evidence = new Sc2MatchEvidence(
+            1,
+            session.MatchId,
+            session.SessionId,
+            session.ObserverSessionId,
+            worker.Process.Id,
+            manifest.TerminalStatus,
+            session.AdapterVersion,
+            manifest.GameVersion,
+            manifest.DataVersion,
+            manifest.DataBuild,
+            manifest.BaseBuild,
+            session.MapId,
+            manifest.MapName,
+            "completed",
+            session.StartedAtUtc,
+            manifest.TerminalObservedAtUtc,
+            session.ExpectedParticipants,
+            Array.AsReadOnly(joins),
+            Array.AsReadOnly(terminalResults),
+            replay);
+
+        return Sc2MatchEvidenceValidator.Validate(
+            evidence,
+            session.MatchId,
+            session.SessionId,
+            session.ObserverSessionId,
+            session.AdapterVersion,
+            session.GameVersion,
+            session.MapId,
+            _options.ExpectedMapName,
+            session.ExpectedParticipants,
+            session.EvidenceWorkspace.RootPath);
+    }
+
     private void ValidateMachinePaths()
     {
         if (!File.Exists(_options.StarCraftExecutablePath))
