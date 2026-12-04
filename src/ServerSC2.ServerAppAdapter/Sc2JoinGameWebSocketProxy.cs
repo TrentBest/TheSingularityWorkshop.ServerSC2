@@ -104,8 +104,8 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
                     try
                     {
                         await destination.CloseOutputAsync(
-                            received.CloseStatus ?? WebSocketCloseStatus.NormalClosure,
-                            received.CloseStatusDescription,
+                            source.CloseStatus ?? WebSocketCloseStatus.NormalClosure,
+                            source.CloseStatusDescription,
                             CancellationToken.None).ConfigureAwait(false);
                     }
                     catch (WebSocketException) { }
