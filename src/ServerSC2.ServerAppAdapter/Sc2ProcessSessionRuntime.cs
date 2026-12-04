@@ -131,6 +131,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         internal Process? ObserverSc2Process { get; set; }
         internal ObserverWorker? ObserverWorker { get; set; }
         internal Dictionary<string, Sc2ParticipantJoinEvidence> JoinBindings { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, Sc2JoinGameWebSocketProxy> JoinProxies { get; } = new(StringComparer.Ordinal);
         internal uint? ObserverTargetPlayerId => JoinBindings.TryGetValue(GameHostParticipantId, out var binding)
             ? binding.Sc2PlayerId : null;
         public List<Process> Sc2Processes { get; } = [];
@@ -239,6 +240,19 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             session.ObserverSc2Process = StartProcess(observerSc2StartInfo);
             session.Sc2Processes.Add(session.ObserverSc2Process);
 
+            // The participant runner must never connect directly to the SC2 listener.
+            // Give it a host-owned loopback WebSocket proxy so the supervisor can observe
+            // the server's actual JoinGame response before forwarding it to the runner.
+            for (var index = 0; index < request.Participants.Count; index++)
+            {
+                var participant = request.Participants[index];
+                await WaitForTcpListenerAsync(
+                    participant.GamePort, _options.RunnerJoinTimeout,
+                    session.Sc2Processes[index], cancellationToken).ConfigureAwait(false);
+                session.JoinProxies.Add(
+                    participant.ParticipantId, Sc2JoinGameWebSocketProxy.Start(participant.GamePort));
+            }
+
             foreach (var participant in request.Participants)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -256,7 +270,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                     RedirectStandardOutput = true,
                     RedirectStandardError = true
                 };
-                AddArgument(startInfo, "--GamePort", participant.GamePort);
+                AddArgument(startInfo, "--GamePort", session.JoinProxies[participant.ParticipantId].Port);
                 AddArgument(startInfo, "--StartPort", request.StartPort);
                 AddArgument(startInfo, "--OpponentId", opponent.ParticipantId);
                 // The runner deliberately defaults to local mode. Connection arguments alone
@@ -295,25 +309,27 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 process.BeginErrorReadLine();
             }
 
-            var joined = await Task.WhenAll(session.Runners.Select(r => r.Joined.Task))
-                .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false);
-            if (joined.Select(binding => binding.PlayerId).Distinct().Count() != 2)
-                throw new InvalidOperationException("The two SC2 runners reported duplicate player IDs.");
+            // Join identity is derived exclusively from each relay's server-to-runner
+            // Response.join_game payload. Runner stdout remains diagnostic and is not awaited.
+            var joined = await Task.WhenAll(request.Participants.Select(async participant =>
+                (Participant: participant,
+                 PlayerId: await session.JoinProxies[participant.ParticipantId].PlayerId
+                     .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false),
+                 JoinedAtUtc: DateTimeOffset.UtcNow))).ConfigureAwait(false);
+            if (joined.Select(binding => binding.PlayerId).Distinct().Count() != request.Participants.Count)
+                throw new InvalidOperationException("The SC2 server acknowledged duplicate participant player IDs.");
 
-            // Preserve the runner-to-assignment correlation from the actual JoinGame
-            // acknowledgements. The game-host participant is the observer's target;
-            // never infer it from a guessed or caller-supplied SC2 player ID.
-            for (var index = 0; index < request.Participants.Count; index++)
+            for (var index = 0; index < joined.Length; index++)
             {
-                var participant = request.Participants[index];
                 var acknowledgement = joined[index];
-                session.JoinBindings.Add(participant.ParticipantId, new Sc2ParticipantJoinEvidence(
-                    participant.ParticipantId, acknowledgement.PlayerId, acknowledgement.JoinedAtUtc)
-                {
-                    // This marker arrives over participant-controlled stdout. It can coordinate
-                    // the candidate observer startup, but it is not host-owned JoinGame proof.
-                    Source = Sc2ParticipantJoinEvidenceSource.ParticipantRunnerStdout
-                });
+                session.JoinBindings.Add(acknowledgement.Participant.ParticipantId,
+                    new Sc2ParticipantJoinEvidence(
+                        acknowledgement.Participant.ParticipantId,
+                        acknowledgement.PlayerId,
+                        acknowledgement.JoinedAtUtc)
+                    {
+                        Source = Sc2ParticipantJoinEvidenceSource.HostObservedProtocol
+                    });
             }
             if (session.ObserverTargetPlayerId is null)
                 throw new InvalidOperationException("The game-host participant has no acknowledged SC2 player identity.");
@@ -694,7 +710,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
         }
 
-        throw new TimeoutException($"The observer SC2 listener on port {port} did not become ready.", lastError);
+        throw new TimeoutException($"The SC2 API listener on port {port} did not become ready.", lastError);
     }
 
     private static Process StartProcess(ProcessStartInfo startInfo)
@@ -740,6 +756,8 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
     private async ValueTask StopSessionAsync(Session session)
     {
         session.Stopping = true;
+        foreach (var proxy in session.JoinProxies.Values)
+            await proxy.DisposeAsync().ConfigureAwait(false);
         foreach (var runner in session.Runners)
             TryKill(runner.Process);
         foreach (var process in session.Sc2Processes)
