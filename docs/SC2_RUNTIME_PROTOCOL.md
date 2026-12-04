@@ -95,7 +95,7 @@ Reference: https://github.com/Blizzard/s2client-api/blob/master/src/sc2api/sc2_c
 
 ## Observer-host target topology (wired, not yet live-proven)
 
-The current candidate topology is one neutral observer SC2 process and one player SC2 process plus one bot runner per entrant. Participant A—not the observer—creates the game and joins as Participant A; Participant B joins independently; the observer worker joins separately after the participant runners emit `SC2_JOINED`. Those IDs are currently runner-sourced and untrusted; the runtime's validator rejects their use for result attribution. The worker's `observed_player_id` target is therefore only a candidate startup input, not an authoritative assignment binding. Competitors must not receive observer/global vision. The process supervisor and evidence-validation path are synthetic-process tested, but this topology and its identity/information boundaries remain unproven on a live SC2 build.
+The current candidate topology is one neutral observer SC2 process and one player SC2 process plus one bot runner per entrant. Participant A—not the observer—creates the game and joins as Participant A; Participant B joins independently; the observer worker joins separately after the supervisor receives both host-observed JoinGame acknowledgements through the participant relays. The worker's `observed_player_id` target is derived from the verified game-host participant ID and is bound to the immutable assignment. Competitors must not receive observer/global vision. The process supervisor and evidence-validation path are synthetic-process tested, but the real three-client topology and identity/information boundaries remain unproven on a live SC2 build.
 
 The following remain explicit live proof questions:
 
