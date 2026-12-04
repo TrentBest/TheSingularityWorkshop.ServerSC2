@@ -35,30 +35,68 @@ internal static class Sc2ObserverRuntimeContractChecks
             var sc2ClientPath = Path.Combine(root, "fake-sc2-client.py");
             WriteExecutable(sc2ClientPath, """
                 #!/usr/bin/env python3
+                import base64
+                import hashlib
                 import socket
                 import sys
 
                 port = int(sys.argv[sys.argv.index("-port") + 1])
+                player_id = 1 if port == 5001 else 2
                 listener = socket.socket()
                 listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 listener.bind(("127.0.0.1", port))
                 listener.listen()
                 while True:
                     connection, _ = listener.accept()
-                    connection.close()
+                    with connection:
+                        request = b""
+                        while b"\\r\\n\\r\\n" not in request:
+                            chunk = connection.recv(4096)
+                            if not chunk:
+                                break
+                            request += chunk
+                        if b"\\r\\n\\r\\n" not in request:
+                            continue
+                        key_line = next(line for line in request.split(b"\\r\\n") if line.lower().startswith(b"sec-websocket-key:"))
+                        key = key_line.split(b":", 1)[1].strip()
+                        accept = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+                        connection.sendall(
+                            b"HTTP/1.1 101 Switching Protocols\\r\\n"
+                            b"Upgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " +
+                            accept + b"\\r\\n\\r\\n"
+                        )
+                        payload = bytes([0x0a, 0x02, 0x08, player_id])
+                        connection.sendall(bytes([0x82, len(payload)]) + payload)
+                        while connection.recv(4096):
+                            pass
                 """);
 
             var runnerPath = Path.Combine(botPackageRoot, "runner.py");
             WriteExecutable(runnerPath, """
                 #!/usr/bin/env python3
+                import base64
+                import os
+                import socket
                 import sys
                 import time
 
                 port = int(sys.argv[sys.argv.index("--GamePort") + 1])
-                player_id = 1 if port == 5001 else 2
-                print(f"SC2_JOINED playerId={player_id}", flush=True)
-                while True:
-                    time.sleep(1)
+                connection = socket.create_connection(("127.0.0.1", port))
+                key = base64.b64encode(os.urandom(16))
+                connection.sendall(
+                    b"GET /sc2api HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nUpgrade: websocket\\r\\n"
+                    b"Connection: Upgrade\\r\\nSec-WebSocket-Key: " + key +
+                    b"\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n"
+                )
+                response = b""
+                while b"\\r\\n\\r\\n" not in response:
+                    response += connection.recv(4096)
+                if b"101 Switching Protocols" not in response:
+                    raise RuntimeError("host relay did not upgrade the runner WebSocket")
+                # Deliberately spoof the stdout player ID. The host must ignore it.
+                print("SC2_JOINED playerId=99", flush=True)
+                while connection.recv(4096):
+                    pass
                 """);
 
             var definitionPath = Path.Combine(botPackageRoot, "bot-definition.json");
@@ -200,11 +238,9 @@ internal static class Sc2ObserverRuntimeContractChecks
                 await Task.Delay(50).ConfigureAwait(false);
             }
 
-            if (terminal?.State != GameSessionState.Failed ||
-                terminal.FailureCode != "observer.evidence.invalid" ||
-                terminal.FailureMessage?.Contains("evidence.join-bindings.source-untrusted", StringComparison.Ordinal) != true)
+            if (terminal?.State != GameSessionState.Completed)
                 throw new InvalidOperationException(
-                    $"Participant-runner JoinGame markers unexpectedly authorized completion: {terminal?.State} {terminal?.FailureCode} {terminal?.FailureMessage}");
+                    $"Host-observed SC2 JoinGame acknowledgements did not authorize the synthetic evidence flow: {terminal?.State} {terminal?.FailureCode} {terminal?.FailureMessage}");
 
             var workspace = Directory.GetDirectories(evidenceRoot).Single();
             if (!File.Exists(Path.Combine(workspace, "observer-capture.SC2Replay")) ||
@@ -212,7 +248,7 @@ internal static class Sc2ObserverRuntimeContractChecks
                 throw new InvalidOperationException("The completed synthetic session did not retain both observer evidence files.");
 
             await runtime.StopAsync(request.SessionId).ConfigureAwait(false);
-            Console.WriteLine("PASS participant-runner JoinGame markers cannot authorize observer evidence completion");
+            Console.WriteLine("PASS host relay ignores spoofed runner identity and binds server JoinGame acknowledgements");
         }
         finally
         {
