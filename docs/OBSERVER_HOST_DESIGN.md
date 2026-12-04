@@ -66,7 +66,7 @@ This artifact is a temporary CI build artifact, not a GitHub Release, production
 
 The worker writes `observer-capture.SC2Replay` and `observer-capture.json`. Its versioned manifest contains the observer/observed player IDs, terminal observation results, ReplayInfo results, replay byte count/SHA-256, map name, game version, data version/build/base build, capture-start timestamp, and terminal-observed timestamp.
 
-The worker manifest and stdout are candidate capture inputs, not authority. ServerSC2 attaches a host-generated observer session ID, the observer-worker PID, the observer SC2-client PID, and the host-pinned observer executable SHA-256; checks the worker's observed player ID against the host's participant JoinGame acknowledgement; maps every terminal/replay result back to the immutable participant assignment; checks the trusted expected map name and game version; and independently opens and hashes the replay beneath its host-owned evidence workspace. Only a passing evidence validator can complete the ServerApp session. Evidence workspaces are retained after process shutdown.
+The worker manifest and stdout are candidate capture inputs, not authority. ServerSC2 attaches a host-generated observer session ID, the observer-worker PID, the observer SC2-client PID, and the host-pinned observer executable SHA-256. **Current identity limitation:** participant player IDs are presently parsed from each participant runner's `SC2_JOINED` stdout marker. That is participant-controlled input, not a host-owned JoinGame acknowledgement. The runtime labels these bindings `ParticipantRunnerStdout`, and `Sc2MatchEvidenceValidator` rejects them with `evidence.join-bindings.source-untrusted`; they may coordinate candidate observer startup but cannot authorize result attribution or Completed. A host-owned SC2 protocol observation/bridge must replace this source before production completion is enabled. The validator continues to check observer identity, immutable assignment, terminal/replay result agreement, trusted map/game metadata, and independently hashed replay bytes. Evidence workspaces are retained after process shutdown.
 
 ## Bot compatibility and open ladder
 
@@ -88,7 +88,7 @@ The ServerSC2 C# supervisor now wires the following exact two-participant path. 
 3. Create an opaque host-owned evidence workspace and lease two participant listeners, one observer listener, and the current seven-port multiplayer block.
 4. Start both participant SC2 clients and the independent observer SC2 client, each with its own listener.
 5. Start Participant A's runner with the trusted CreateGame/map arguments and Participant B's runner with only its own player listener. Participant A creates the game and joins as an ordinary player; Participant B joins independently.
-6. Wait for both participant JoinGame acknowledgements. The host records each SC2 player ID against the immutable participant/build/team assignment.
+6. Wait for both participant runners to emit `SC2_JOINED`. These are runner-controlled stdout markers only; they are not host-owned JoinGame acknowledgements. The runtime records their IDs with `ParticipantRunnerStdout` provenance and cannot use them to authorize Completed.
 7. Wait for the observer SC2 listener, then launch the host-pinned observer worker. The host supplies Participant A's acknowledged player ID as `--observed-player-id`; it is not guessed from the assignment or accepted from a participant.
 8. Require the worker's observer-join readiness marker to report the same observed player ID and a distinct nonzero observer player ID.
 9. The worker waits for SC2 `Status.Ended`, requires resolved terminal results, saves replay bytes, queries ReplayInfo, and rejects result disagreement between terminal observation and ReplayInfo.
@@ -96,7 +96,7 @@ The ServerSC2 C# supervisor now wires the following exact two-participant path. 
 11. Only a passing `Sc2MatchEvidenceValidator` result can produce `Completed`. Missing, mismatched, tampered, or unverified evidence fails closed; there is no competitor-hosted fallback.
 12. Stop all runners, observer worker, and SC2 process trees with bounded cleanup. Retain the evidence workspace for explicit host retention/cleanup policy.
 
-The seven-port reservation and `observed_player_id` choice remain candidate protocol assumptions. Synthetic process tests prove supervisor ordering, identity binding, replay hashing, and the fail-closed completion gate—not that Blizzard's pinned SC2 build accepts this topology.
+The seven-port reservation and `observed_player_id` choice remain candidate protocol assumptions. Synthetic process tests prove supervisor ordering, replay hashing, and that runner-sourced participant IDs fail closed—not that Blizzard's pinned SC2 build accepts this topology. The current synthetic runtime path intentionally reaches Failed after capture because it has no host-owned participant JoinGame source.
 
 ## Port allocation
 
