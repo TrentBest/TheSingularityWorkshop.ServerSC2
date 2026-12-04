@@ -506,9 +506,10 @@ static void ValidEvidenceCompletesMatch()
 
 static void EvidenceRejectsRunnerJoinProvenance()
 {
-    var evidence = ValidMatchEvidence() with
+    var validEvidence = ValidMatchEvidence();
+    var evidence = validEvidence with
     {
-        JoinBindings = Array.AsReadOnly(ValidMatchEvidence().JoinBindings.Select(binding => binding with
+        JoinBindings = Array.AsReadOnly(validEvidence.JoinBindings.Select(binding => binding with
         {
             Source = Sc2ParticipantJoinEvidenceSource.ParticipantRunnerStdout
         }).ToArray())
