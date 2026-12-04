@@ -307,7 +307,12 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 var participant = request.Participants[index];
                 var acknowledgement = joined[index];
                 session.JoinBindings.Add(participant.ParticipantId, new Sc2ParticipantJoinEvidence(
-                    participant.ParticipantId, acknowledgement.PlayerId, acknowledgement.JoinedAtUtc));
+                    participant.ParticipantId, acknowledgement.PlayerId, acknowledgement.JoinedAtUtc)
+                {
+                    // This marker arrives over participant-controlled stdout. It can coordinate
+                    // the candidate observer startup, but it is not host-owned JoinGame proof.
+                    Source = Sc2ParticipantJoinEvidenceSource.ParticipantRunnerStdout
+                });
             }
             if (session.ObserverTargetPlayerId is null)
                 throw new InvalidOperationException("The game-host participant has no acknowledged SC2 player identity.");
