@@ -200,9 +200,11 @@ internal static class Sc2ObserverRuntimeContractChecks
                 await Task.Delay(50).ConfigureAwait(false);
             }
 
-            if (terminal?.State != GameSessionState.Completed)
+            if (terminal?.State != GameSessionState.Failed ||
+                terminal.FailureCode != "observer.evidence.invalid" ||
+                terminal.FailureMessage?.Contains("evidence.join-bindings.source-untrusted", StringComparison.Ordinal) != true)
                 throw new InvalidOperationException(
-                    $"The synthetic observer evidence did not complete the match: {terminal?.FailureCode} {terminal?.FailureMessage}");
+                    $"Participant-runner JoinGame markers unexpectedly authorized completion: {terminal?.State} {terminal?.FailureCode} {terminal?.FailureMessage}");
 
             var workspace = Directory.GetDirectories(evidenceRoot).Single();
             if (!File.Exists(Path.Combine(workspace, "observer-capture.SC2Replay")) ||
@@ -210,7 +212,7 @@ internal static class Sc2ObserverRuntimeContractChecks
                 throw new InvalidOperationException("The completed synthetic session did not retain both observer evidence files.");
 
             await runtime.StopAsync(request.SessionId).ConfigureAwait(false);
-            Console.WriteLine("PASS supervised observer process and replay evidence completion contract");
+            Console.WriteLine("PASS participant-runner JoinGame markers cannot authorize observer evidence completion");
         }
         finally
         {
