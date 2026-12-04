@@ -14,17 +14,17 @@ internal static class Sc2JoinGameWebSocketProxyContractChecks
 
     private static void RejectsMalformedHandshake()
     {
-        await using var proxy = Sc2JoinGameWebSocketProxy.Start(1);
+        var proxy = Sc2JoinGameWebSocketProxy.Start(1);
         using var client = new TcpClient();
         client.Connect("127.0.0.1", proxy.Port);
         using var stream = client.GetStream();
         var request = Encoding.ASCII.GetBytes(
-            "GET /wrong-path HTTP/1.1\\r\\n" +
-            "Host: 127.0.0.1\\r\\n" +
-            "Upgrade: websocket\\r\\n" +
-            "Connection: Upgrade\\r\\n" +
-            "Sec-WebSocket-Version: 13\\r\\n" +
-            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n\\r\\n");
+            "GET /wrong-path HTTP/1.1\r\n" +
+            "Host: 127.0.0.1\r\n" +
+            "Upgrade: websocket\r\n" +
+            "Connection: Upgrade\r\n" +
+            "Sec-WebSocket-Version: 13\r\n" +
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
         stream.Write(request);
 
         try
