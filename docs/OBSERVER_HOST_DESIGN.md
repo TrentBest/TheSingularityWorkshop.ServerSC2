@@ -143,6 +143,6 @@ ServerApp remains responsible for generic competition policy and immutable admis
 6. **Lifecycle proof:** startup, readiness, early exit, timeout, cancellation, match completion, replay save, and cleanup work for variable participant counts.
 7. **Evidence proof:** observer-captured results map to every acknowledged player ID, immutable entrant/build identity, and team assignment; replay and result artifacts are retained and verifiable.
 8. **Compatibility proof:** at least one SingularityBot-based runner and one independent SC2 bot runner can enter the same generic host contract without host-side strategy dependencies.
-9. **CI proof:** CI #418 now passes 39/39 contract checks, including a synthetic-process test that starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then validates Ready → Completed and retained replay evidence. This is supervisor simulation, not a live SC2 proof.
+9. **CI proof:** the synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then validates Ready → Failed when runner stdout is the only participant player-ID source. It proves the trust boundary fails closed; it is not a live SC2 proof.
 
 The current C# supervisor is now observer-hosted in its implemented process topology, but it must not be described as operational on live SC2 until the protocol, PortSet, visibility, and replay gates close. Do not silently fall back to competitor-hosted matches if observer startup or capture fails; fail closed and report the missing capability.
