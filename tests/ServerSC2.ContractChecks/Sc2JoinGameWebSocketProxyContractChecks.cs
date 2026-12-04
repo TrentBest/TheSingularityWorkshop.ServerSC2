@@ -35,6 +35,10 @@ internal static class Sc2JoinGameWebSocketProxyContractChecks
         catch (InvalidDataException exception) when (exception.Message.Contains("unsupported SC2API path", StringComparison.Ordinal))
         {
         }
+        finally
+        {
+            proxy.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     private static void CancelsPendingAccept()
