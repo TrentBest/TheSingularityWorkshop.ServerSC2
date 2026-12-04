@@ -507,7 +507,7 @@ static void Sc2JoinGameResponseParserExtractsPlayerId()
         "The parser did not extract the SC2 server's JoinGame player ID.");
 
     // Unrelated response.oneof data and the top-level response ID may surround the join response.
-    var withOtherFields = new byte[] { 0x0A, 0x00, 0x12, 0x02, 0x08, 0xAC, 0x02, 0x88, 0x06, 0x01 };
+    var withOtherFields = new byte[] { 0x0A, 0x00, 0x12, 0x03, 0x08, 0xAC, 0x02, 0x88, 0x06, 0x01 };
     Assert(Sc2ApiJoinGameResponseParser.ReadPlayerId(withOtherFields) == 300,
         "The parser did not skip unrelated SC2API response fields.");
 }
