@@ -187,21 +187,23 @@ The probe must:
 
 The harness must not trust runner stdout as authoritative evidence. Its evidence manifest must distinguish protocol observations from diagnostics and retain raw logs for audit. A successful probe proves only the exact pinned build/map/topology exercised; it does not automatically enable other player counts, teams, maps, or game versions.
 
-## Host-side evidence contract (implemented validator; producer not yet wired)
+## Host-side evidence contract and production integration
 
-The ServerApp adapter now defines schema-v1 `Sc2MatchEvidence` and `Sc2MatchEvidenceValidator`. The contract binds:
+The ServerApp adapter defines schema-v1 `Sc2MatchEvidence` and `Sc2MatchEvidenceValidator`. The contract binds:
 
 - match/session and observer session/process identity;
 - explicit SC2 terminal status (`Ended` only), adapter/game version, SC2 data-version/build fingerprint, and map identity;
 - immutable participant/team/build IDs and admitted SHA-256 values;
-- host-owned JoinGame bindings that correlate each assignment ID to one unique SC2 player ID (not yet implemented; current runner stdout markers are explicitly untrusted);
+- host-owned JoinGame bindings that correlate each assignment ID to one unique SC2 player ID;
 - terminal observer results keyed by SC2 player ID and checked against those JoinGame bindings;
 - replay artifact identity/location, positive bounded byte length, persisted/verified SHA-256, and ReplayInfo map/build/player-result metadata;
 - capture and terminal-observation timestamps plus a normalized completed outcome.
 
-The validator emits stable diagnostic codes and rejects assignment mismatch, duplicate/missing/unknown player identity, invalid or Undecided results, replay metadata/result disagreement, invalid digest or size, incomplete provenance, and non-terminal status. The completion gate no longer accepts two caller-supplied booleans; it accepts only a passing `Sc2MatchEvidenceValidation` created by the validator.
+The validator emits stable diagnostic codes and rejects assignment mismatch, duplicate/missing/unknown player identity, invalid or Undecided results, replay metadata/result disagreement, invalid digest or size, incomplete provenance, and non-terminal status. The completion gate accepts only a passing `Sc2MatchEvidenceValidation` created by the validator.
 
-**Important implementation boundary:** the production `Sc2ProcessSessionRuntime` currently supplies no evidence to the gate, so it remains Running. No observer controller yet creates this evidence, and no bounded replay artifact store/persistence path is wired. The new contract and deterministic tests establish the validation boundary; they do not claim that terminal evidence or replay capture works live.
+The production `Sc2ProcessSessionRuntime` now starts a host-owned loopback WebSocket relay for each participant. The relay extracts the SC2 server's `Response.join_game` player ID and the supervisor binds it to the participant assignment with `HostObservedProtocol` provenance. Runner stdout markers remain diagnostic only. The separate host-pinned observer worker produces terminal/replay capture files; ServerSC2 validates their fixed host-owned paths, process/package provenance, map/build metadata, result agreement, and replay digest before completion. The synthetic process contract exercises this integrated path using fake SC2 listeners, fake runners, and a fake observer worker. It proves the host-side orchestration and evidence-validation boundary only.
+
+**Live-proof boundary:** no pinned live SC2 run has yet demonstrated that the real SC2 client handshake works through the relay, that the three-client observer topology and PortSet layout are accepted, that observer perspective is correct, or that a real match produces valid terminal/replay evidence. CI does not launch StarCraft II; it must not be presented as live-match proof.
 
 ## Readiness and completion rules
 
