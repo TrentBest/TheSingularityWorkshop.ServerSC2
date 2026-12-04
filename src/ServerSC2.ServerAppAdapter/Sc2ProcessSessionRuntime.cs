@@ -145,6 +145,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
     private readonly ISc2ObserverHostResolver? _observerHostResolver;
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private Task? _disposeTask;
     private bool _disposed;
 
     public Sc2ProcessSessionRuntime(
@@ -357,8 +358,16 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         }
         catch
         {
-            await StopSessionAsync(session).ConfigureAwait(false);
-            lock (_gate) _sessions.Remove(request.SessionId);
+            try
+            {
+                await StopSessionAsync(session).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Even if a resource refuses to shut down cleanly, do not leave a
+                // failed startup discoverable as an active runtime session.
+                lock (_gate) _sessions.Remove(request.SessionId);
+            }
             throw;
         }
         finally
@@ -452,24 +461,52 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        Session[] sessions;
+        Task disposal;
         lock (_gate)
         {
-            if (_disposed) return;
+            // Every caller observes the same completion (or failure). Returning early
+            // merely because disposal started would let callers race host teardown.
+            _disposeTask ??= DisposeSessionsAsync(_sessions.Values.ToArray());
             _disposed = true;
-            sessions = _sessions.Values.ToArray();
+            disposal = _disposeTask;
         }
 
-        foreach (var session in sessions)
+        return new ValueTask(disposal);
+    }
+
+    private async Task DisposeSessionsAsync(IReadOnlyList<Session> sessions)
+    {
+        var failures = new List<Exception>();
+        try
         {
-            await session.Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-            try { await StopSessionAsync(session).ConfigureAwait(false); }
-            finally { session.Gate.Release(); }
+            foreach (var session in sessions)
+            {
+                var acquired = false;
+                try
+                {
+                    await session.Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                    acquired = true;
+                    await StopSessionAsync(session).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    failures.Add(exception);
+                }
+                finally
+                {
+                    if (acquired) session.Gate.Release();
+                }
+            }
+        }
+        finally
+        {
+            lock (_gate) _sessions.Clear();
         }
 
-        lock (_gate) _sessions.Clear();
+        if (failures.Count != 0)
+            throw new AggregateException("One or more SC2 sessions failed during runtime disposal.", failures);
     }
 
     private Sc2MatchEvidenceValidation ValidateObserverCapture(Session session, ObserverWorker worker)
