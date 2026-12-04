@@ -65,7 +65,7 @@ internal static class Sc2ObserverRuntimeContractChecks
                             b"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
                             accept + b"\r\n\r\n"
                         )
-                        payload = bytes([0x0a, 0x02, 0x08, player_id])
+                        payload = bytes([0x12, 0x02, 0x08, player_id])
                         connection.sendall(bytes([0x82, len(payload)]) + payload)
                         while connection.recv(4096):
                             pass
