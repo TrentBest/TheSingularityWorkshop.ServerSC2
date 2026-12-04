@@ -61,7 +61,7 @@ See [SC2 runtime protocol notes](SC2_RUNTIME_PROTOCOL.md) for invocation inputs,
 
 ## Next implementation gates
 
-1. **Implement host-owned participant JoinGame identity.** The runtime currently parses player IDs from participant runner stdout. Replace this with a host-observed SC2 protocol source (for example, a validated host-side protocol bridge) before allowing evidence to complete. Keep runner markers diagnostic only.
+1. **Finish host-owned participant JoinGame identity.** The official SC2API response schema confirms `Response.join_game` field 2 contains `ResponseJoinGame.player_id` field 1. A strict parser and contract fixtures now exist in `Sc2ApiJoinGameResponseParser`; it is not yet wired into the runtime. Next: add per-participant proxy ports and a supervised transparent WebSocket relay between each runner and its private SC2 listener, then test actual server-response attribution. Keep runner markers diagnostic only.
 2. **Register the observer package on the intended host.** Copy the CI artifact into the protected immutable store layout above and pin its SHA-256 in trusted configuration. Do not create a release or deploy as part of this step.
 3. **Run a pinned live SC2 startup proof.** Use a trusted local SC2 installation/map. Prove the three SC2 listeners, Participant A CreateGame + JoinGame, Participant B JoinGame, and the independent observer JoinObserver sequence on that exact build.
 4. **Prove PortSet semantics.** Verify the seven-port block and the complete server/client PortSet payloads for the observer plus both participants. Current arithmetic is not enough; derive and validate from the pinned protocol/coordinator behavior.
