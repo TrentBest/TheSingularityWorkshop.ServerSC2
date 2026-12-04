@@ -263,7 +263,7 @@ public static class Sc2MatchEvidenceValidator
             }
         }
 
-        if (joins.Any(p => p.Source != Sc2ParticipantJoinEvidenceSource.HostObservedProtocol))
+        if (joins.Any(p => p is null || p.Source != Sc2ParticipantJoinEvidenceSource.HostObservedProtocol))
             errors.Add("evidence.join-bindings.source-untrusted");
 
         var terminal = evidence.TerminalResults?.ToArray() ?? [];
