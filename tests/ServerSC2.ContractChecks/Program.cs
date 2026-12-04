@@ -34,6 +34,7 @@ var checks = new (string Name, Action Run)[]
     ("observer process plan rejects duplicate participant identities and ports", ObserverPlanRejectsDuplicateIdentityAndPorts),
     ("runner result markers cannot complete a match", RunnerMarkersCannotCompleteMatch),
     ("only complete assignment-bound observation and replay evidence completes a match", ValidEvidenceCompletesMatch),
+    ("participant-runner JoinGame markers cannot authorize evidence attribution", EvidenceRejectsRunnerJoinProvenance),
     ("completion validator requires independently verified replay bytes", EvidenceRequiresReplayByteVerification),
     ("evidence rejects missing or mismatched participant results", EvidenceRejectsParticipantResultFailures),
     ("evidence rejects undecided and invalid replay results", EvidenceRejectsInvalidResults),
@@ -501,6 +502,22 @@ static void ValidEvidenceCompletesMatch()
     Assert(validation.IsValid, $"Expected valid evidence, got: {string.Join(", ", validation.Diagnostics)}");
     Assert(Sc2MatchCompletionGate.Evaluate(validation) == GameSessionState.Completed,
         "A passing assignment-bound observation and replay validation should complete the match.");
+}
+
+static void EvidenceRejectsRunnerJoinProvenance()
+{
+    var evidence = ValidMatchEvidence() with
+    {
+        JoinBindings = Array.AsReadOnly(ValidMatchEvidence().JoinBindings.Select(binding => binding with
+        {
+            Source = Sc2ParticipantJoinEvidenceSource.ParticipantRunnerStdout
+        }).ToArray())
+    };
+    var validation = ValidateEvidence(evidence);
+    Assert(validation.Diagnostics.Contains("evidence.join-bindings.source-untrusted"),
+        "Participant-controlled stdout was accepted as authoritative player identity.");
+    Assert(Sc2MatchCompletionGate.Evaluate(validation) == GameSessionState.Running,
+        "Runner-sourced player identity must never authorize completion.");
 }
 
 
