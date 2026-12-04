@@ -51,9 +51,10 @@ public sealed record Sc2ProcessRuntimeOptions(
 /// Owns two participant SC2 processes, one observer SC2 client, two immutable-build runner
 /// processes, and one host-pinned observer worker for each 1v1 match.
 /// Every participant package and the observer executable are resolved and hash-verified
-/// before any process starts. Ready requires both participant JoinGame acknowledgements and
-/// the observer JoinObserver acknowledgement. Runner result markers are diagnostics only;
-/// completion requires assignment-bound terminal results and independently verified replay bytes.
+/// before any process starts. Ready currently requires participant-runner join markers and the
+/// observer worker's join marker; participant IDs from runner stdout are explicitly untrusted.
+/// Completion remains fail-closed until a host-owned protocol source supplies participant identity,
+/// in addition to assignment-bound terminal results and independently verified replay bytes.
 /// </summary>
 public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposable
 {
