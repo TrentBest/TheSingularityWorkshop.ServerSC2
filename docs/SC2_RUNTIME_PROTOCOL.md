@@ -298,6 +298,15 @@ supplied explicit inputs. It does not prove the observer sees the intended persp
 that player clients are isolated from observer-only information, that the candidate
 PortSet topology is generally supported, or that terminal results/replays are valid.
 It is not a match-readiness or production-compatibility declaration. CI's fake sockets
-continue to prove orchestration and fail-closed behavior only. The production runtime
-and bot-side adapters remain unchanged until further live proof gates are implemented
-and exercised.
+continue to prove orchestration and fail-closed behavior only. The production runtime now routes participant WebSocket traffic through host-owned relays that capture server JoinGame acknowledgements. The bot-side adapters remain unchanged. This is synthetic contract coverage only; a pinned live SC2 run is still required before claiming the real handshake, PortSet topology, or observer perspective is verified.
+
+
+## Production participant JoinGame identity relay
+
+The production C# supervisor now starts one host-owned loopback WebSocket proxy for each participant SC2 listener. Each admitted runner receives the proxy's ephemeral loopback port as its `--GamePort`; it does not receive the private SC2 listener port. The proxy accepts the runner's `/sc2api` WebSocket upgrade, opens its own WebSocket connection to the corresponding private SC2 listener, and relays complete WebSocket messages in both directions.
+
+On server-to-runner binary messages, the relay passes the protobuf payload to `Sc2ApiJoinGameResponseParser`. A valid `Response.join_game` acknowledgement supplies the participant's SC2 player ID. The supervisor binds that ID to the immutable participant assignment with `HostObservedProtocol` provenance, then uses the game-host participant's verified ID when starting the separate observer worker. Malformed protocol payloads, rejected JoinGame responses, missing acknowledgements, duplicate player IDs, connection failures, and timeouts fail startup; the relay never falls back to runner stdout or guessed join order.
+
+The relay reassembles WebSocket messages before parsing and forwards their payload and message type without rewriting the protobuf. It has bounded handshake and message sizes, loopback-only listeners, a single participant connection per proxy, and supervised cancellation/disposal. The participant's `SC2_JOINED` and `SC2_RESULT` stdout lines remain diagnostic only.
+
+The synthetic process contract now exercises the actual relay boundary: fake SC2 listeners perform WebSocket upgrades and return distinct protobuf `Response.join_game` payloads, while both fake participant runners deliberately print the same spoofed `SC2_JOINED playerId=99` marker. The expected evidence path must use the server-returned IDs, not the stdout value. This test does not launch StarCraft II and cannot establish that a pinned live SC2 build accepts the production relay's handshake or topology. CI results are recorded separately in the pause point after they complete.
