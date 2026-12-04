@@ -443,8 +443,14 @@ static Sc2MatchEvidence ValidMatchEvidence()
         "AbyssalReefLE", "AbyssalReefLE", "completed", now, now.AddSeconds(1),
         Array.AsReadOnly(expected),
         [
-            new Sc2ParticipantJoinEvidence("p1", 1, now),
+            new Sc2ParticipantJoinEvidence("p1", 1, now)
+            {
+                Source = Sc2ParticipantJoinEvidenceSource.HostObservedProtocol
+            },
             new Sc2ParticipantJoinEvidence("p2", 2, now)
+            {
+                Source = Sc2ParticipantJoinEvidenceSource.HostObservedProtocol
+            }
         ],
         Array.AsReadOnly(terminal), replay)
     {
