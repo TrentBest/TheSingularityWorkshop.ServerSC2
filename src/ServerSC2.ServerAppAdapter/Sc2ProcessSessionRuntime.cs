@@ -203,6 +203,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             _sessions.Add(request.SessionId, session);
         }
 
+        await session.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             foreach (var participant in request.Participants)
@@ -353,6 +354,10 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             await StopSessionAsync(session).ConfigureAwait(false);
             lock (_gate) _sessions.Remove(request.SessionId);
             throw;
+        }
+        finally
+        {
+            session.Gate.Release();
         }
     }
 
