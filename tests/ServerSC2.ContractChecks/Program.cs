@@ -32,6 +32,9 @@ var checks = new (string Name, Action Run)[]
     ("observer process plan rejects null participant entries", ObserverPlanRejectsNullParticipant),
     ("observer process plan preserves multi-team and FFA assignments", ObserverPlanPreservesTeamAssignments),
     ("observer process plan rejects duplicate participant identities and ports", ObserverPlanRejectsDuplicateIdentityAndPorts),
+    ("SC2API JoinGame response parser extracts server-reported player identity", Sc2JoinGameResponseParserExtractsPlayerId),
+    ("SC2API JoinGame response parser ignores unrelated responses", Sc2JoinGameResponseParserIgnoresOtherResponses),
+    ("SC2API JoinGame response parser rejects malformed and failed responses", Sc2JoinGameResponseParserRejectsInvalidResponses),
     ("runner result markers cannot complete a match", RunnerMarkersCannotCompleteMatch),
     ("only complete assignment-bound observation and replay evidence completes a match", ValidEvidenceCompletesMatch),
     ("participant-runner JoinGame markers cannot authorize evidence attribution", EvidenceRejectsRunnerJoinProvenance),
@@ -494,6 +497,47 @@ static void RunnerMarkersCannotCompleteMatch()
     // Runner stdout is not accepted by the completion gate. No evidence object means no completion.
     Assert(Sc2MatchCompletionGate.Evaluate(null) == GameSessionState.Running,
         "Runner result markers alone must never complete a match.");
+}
+
+static void Sc2JoinGameResponseParserExtractsPlayerId()
+{
+    // Response.join_game is field 2; ResponseJoinGame.player_id is nested field 1.
+    var payload = new byte[] { 0x12, 0x02, 0x08, 0x2A };
+    Assert(Sc2ApiJoinGameResponseParser.ReadPlayerId(payload) == 42,
+        "The parser did not extract the SC2 server's JoinGame player ID.");
+
+    // Unrelated response.oneof data and the top-level response ID may surround the join response.
+    var withOtherFields = new byte[] { 0x0A, 0x00, 0x12, 0x02, 0x08, 0xAC, 0x02, 0x88, 0x06, 0x01 };
+    Assert(Sc2ApiJoinGameResponseParser.ReadPlayerId(withOtherFields) == 300,
+        "The parser did not skip unrelated SC2API response fields.");
+}
+
+static void Sc2JoinGameResponseParserIgnoresOtherResponses()
+{
+    Assert(Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x0A, 0x00 }) is null,
+        "A non-JoinGame SC2API response was misidentified as a JoinGame acknowledgement.");
+    Assert(Sc2ApiJoinGameResponseParser.ReadPlayerId(Array.Empty<byte>()) is null,
+        "An empty response unexpectedly produced a player identity.");
+}
+
+static void Sc2JoinGameResponseParserRejectsInvalidResponses()
+{
+    AssertThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x02, 0x10, 0x01 }),
+        "SC2 rejected");
+    AssertThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x02, 0x08, 0x00 }),
+        "invalid player_id");
+    AssertThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x80 }),
+        "varint");
+    AssertThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(
+            new byte[] { 0x12, 0x02, 0x08, 0x01, 0x12, 0x02, 0x08, 0x02 }),
+        "duplicate Response.join_game");
+    AssertThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x04, 0x08, 0x01, 0x08, 0x02 }),
+        "duplicate player_id");
 }
 
 static void ValidEvidenceCompletesMatch()
