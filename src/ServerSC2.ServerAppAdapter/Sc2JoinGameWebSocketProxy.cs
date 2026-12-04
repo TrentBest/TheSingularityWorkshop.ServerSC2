@@ -167,7 +167,7 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
 
         var request = Encoding.ASCII.GetString(header.ToArray());
         var lines = request.Split("\r\n", StringSplitOptions.None);
-        if (lines.Length == 0 || !lines[0].StartsWith("GET /sc2api HTTP/1.1", StringComparison.Ordinal))
+        if (lines.Length == 0 || !string.Equals(lines[0], "GET /sc2api HTTP/1.1", StringComparison.Ordinal))
             throw new InvalidDataException("Participant WebSocket requested an unsupported SC2API path.");
 
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -180,6 +180,10 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
 
         if (!headers.TryGetValue("Upgrade", out var upgrade) ||
             !string.Equals(upgrade, "websocket", StringComparison.OrdinalIgnoreCase) ||
+            !headers.TryGetValue("Connection", out var connection) ||
+            !connection.Split(',').Any(token => string.Equals(token.Trim(), "Upgrade", StringComparison.OrdinalIgnoreCase)) ||
+            !headers.TryGetValue("Sec-WebSocket-Version", out var version) ||
+            !string.Equals(version, "13", StringComparison.Ordinal) ||
             !headers.TryGetValue("Sec-WebSocket-Key", out var key))
             throw new InvalidDataException("Participant did not send a valid WebSocket upgrade request.");
 
