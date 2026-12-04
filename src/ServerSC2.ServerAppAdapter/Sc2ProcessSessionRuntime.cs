@@ -200,13 +200,13 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 _options.EvidenceStoreRoot, request.MatchId, request.SessionId);
             session = new Session(request.MatchId, request.SessionId,
                 request.Participants.Single(p => p.IsGameHost).ParticipantId, workspace, observerHost.Sha256, request);
+            // Acquire before publishing the session so status/stop/dispose cannot
+            // observe a half-started session or win the startup race.
+            session.Gate.Wait();
             _sessions.Add(request.SessionId, session);
         }
 
-        // Serialize the complete startup transaction against StopAsync/DisposeAsync.
-        // Once admitted to the session dictionary, acquire this gate even if the caller's
-        // token is cancelled; cancellation is then handled by the guarded startup cleanup.
-        await session.Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        // The session gate was acquired atomically with publication above.
         try
         {
             if (session.Stopping)
