@@ -50,20 +50,20 @@ internal static class Sc2ObserverRuntimeContractChecks
                     connection, _ = listener.accept()
                     with connection:
                         request = b""
-                        while b"\\r\\n\\r\\n" not in request:
+                        while b"\r\n\r\n" not in request:
                             chunk = connection.recv(4096)
                             if not chunk:
                                 break
                             request += chunk
-                        if b"\\r\\n\\r\\n" not in request:
+                        if b"\r\n\r\n" not in request:
                             continue
-                        key_line = next(line for line in request.split(b"\\r\\n") if line.lower().startswith(b"sec-websocket-key:"))
+                        key_line = next(line for line in request.split(b"\r\n") if line.lower().startswith(b"sec-websocket-key:"))
                         key = key_line.split(b":", 1)[1].strip()
                         accept = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
                         connection.sendall(
-                            b"HTTP/1.1 101 Switching Protocols\\r\\n"
-                            b"Upgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " +
-                            accept + b"\\r\\n\\r\\n"
+                            b"HTTP/1.1 101 Switching Protocols\r\n"
+                            b"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+                            accept + b"\r\n\r\n"
                         )
                         payload = bytes([0x0a, 0x02, 0x08, player_id])
                         connection.sendall(bytes([0x82, len(payload)]) + payload)
@@ -84,12 +84,12 @@ internal static class Sc2ObserverRuntimeContractChecks
                 connection = socket.create_connection(("127.0.0.1", port))
                 key = base64.b64encode(os.urandom(16))
                 connection.sendall(
-                    b"GET /sc2api HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nUpgrade: websocket\\r\\n"
-                    b"Connection: Upgrade\\r\\nSec-WebSocket-Key: " + key +
-                    b"\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n"
+                    b"GET /sc2api HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\n"
+                    b"Connection: Upgrade\r\nSec-WebSocket-Key: " + key +
+                    b"\r\nSec-WebSocket-Version: 13\r\n\r\n"
                 )
                 response = b""
-                while b"\\r\\n\\r\\n" not in response:
+                while b"\r\n\r\n" not in response:
                     response += connection.recv(4096)
                 if b"101 Switching Protocols" not in response:
                     raise RuntimeError("host relay did not upgrade the runner WebSocket")
