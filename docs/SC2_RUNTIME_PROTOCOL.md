@@ -47,10 +47,10 @@ The current `Sc2ProcessSessionRuntime` now supervises the two-participant plus n
 1. It resolves and hash-verifies both immutable participant runner packages and the separate host-pinned observer executable before starting any SC2 or runner process.
 2. It launches two participant SC2 clients and a third observer SC2 client, each with a distinct listener port.
 3. It launches the two participant runners. Participant A receives trusted CreateGame/map arguments and joins as an ordinary player; Participant B joins independently. Both emit `SC2_JOINED` acknowledgements.
-4. The host binds each acknowledged SC2 player ID to the immutable participant/build/team assignment. Runner `SC2_RESULT` markers remain diagnostics only and cannot complete a match.
+4. The runtime currently parses each participant runner's `SC2_JOINED` stdout marker. This is participant-controlled input, not a host-owned JoinGame acknowledgement. It is labeled `ParticipantRunnerStdout`; it may coordinate candidate observer startup but cannot authorize result attribution. Runner `SC2_RESULT` markers remain diagnostics only.
 5. After participant joins, the host launches `SingularityBot.ObserverHost` against the observer listener and passes Participant A's acknowledged player ID as `--observed-player-id`. The worker's readiness marker must echo that exact target and a distinct nonzero observer player ID.
 6. The worker waits for SC2 `Status.Ended`, requires resolved terminal results, saves replay bytes, queries ReplayInfo, and rejects disagreement between terminal-observation and ReplayInfo results.
-7. On successful worker exit, ServerSC2 reads only the fixed `observer-capture.json` and `observer-capture.SC2Replay` files inside its host-owned evidence workspace. It attaches a host-generated observer session ID, both host-observed process IDs (worker and SC2 client), and the pinned observer executable SHA-256; maps player results through the host JoinGame bindings; and validates the immutable assignment, expected map name, game/build metadata, result set, replay size, and replay digest.
+7. On successful worker exit, ServerSC2 reads only the fixed `observer-capture.json` and `observer-capture.SC2Replay` files inside its host-owned evidence workspace. It attaches a host-generated observer session ID, both host-observed process IDs (worker and SC2 client), and the pinned observer executable SHA-256; validates the immutable assignment, expected map name, game/build metadata, result set, replay size, and replay digest. The current player-ID bindings still originate from runner stdout and are rejected by the validator with `evidence.join-bindings.source-untrusted`; a host-owned protocol source is required to map results authoritatively.
 8. `Sc2ReplayArtifactVerifier` independently reopens and hashes the replay bytes beneath the trusted evidence root. Only a passing `Sc2MatchEvidenceValidator` result allows `GetStatusAsync` to return Completed. Missing, mismatched, tampered, or unverified evidence fails closed.
 9. Shutdown supervises both participant runners, all three SC2 clients, and the observer worker with bounded process-tree cleanup. Evidence workspaces remain retained for explicit host retention policy.
 
@@ -68,7 +68,7 @@ The host resolver expects the executable and `observer-host-package.json` beneat
 
 ### Verification status
 
-ServerSC2 CI #418 passed the core build, adapter build, preflight checks, TRX adapter checks, and 39/39 contract checks. The new synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then verifies Ready → validated Completed and retained replay evidence. This is supervisor/evidence-path simulation only. **No live SC2 match or real observer handshake has been demonstrated.**
+ServerSC2 CI #418 passed the core build, adapter build, preflight checks, TRX adapter checks, and 39/39 contract checks. The synthetic-process contract starts fake SC2 listeners, participant runners, and a host-pinned observer worker, then verifies Ready → Failed when runner stdout is the only participant player-ID source, even though the fake observer supplies terminal results and replay bytes. This is supervisor/trust-boundary simulation only. **No live SC2 match or real observer handshake has been demonstrated.**
 
 The production runner still uses SingularityBot-specific CLI arguments as a current compatibility bridge; a generic arbitrary-bot runner contract remains separate future work.
 
@@ -88,7 +88,7 @@ Reference: https://github.com/Blizzard/s2client-api/blob/master/src/sc2api/sc2_c
 
 ## Observer-host target topology (wired, not yet live-proven)
 
-The current candidate topology is one neutral observer SC2 process and one player SC2 process plus one bot runner per entrant. Participant A—not the observer—creates the game and joins as Participant A; Participant B joins independently; the observer worker joins separately after the host has recorded both participant JoinGame acknowledgements. The current worker targets Participant A's acknowledged player ID. Competitors must not receive observer/global vision. The process supervisor and evidence-validation path are implemented and synthetic-process tested, but this topology and its information boundaries remain unproven on a live SC2 build.
+The current candidate topology is one neutral observer SC2 process and one player SC2 process plus one bot runner per entrant. Participant A—not the observer—creates the game and joins as Participant A; Participant B joins independently; the observer worker joins separately after the participant runners emit `SC2_JOINED`. Those IDs are currently runner-sourced and untrusted; the runtime's validator rejects their use for result attribution. The worker's `observed_player_id` target is therefore only a candidate startup input, not an authoritative assignment binding. Competitors must not receive observer/global vision. The process supervisor and evidence-validation path are synthetic-process tested, but this topology and its identity/information boundaries remain unproven on a live SC2 build.
 
 The following remain explicit live proof questions:
 
@@ -188,7 +188,7 @@ The ServerApp adapter now defines schema-v1 `Sc2MatchEvidence` and `Sc2MatchEvid
 - match/session and observer session/process identity;
 - explicit SC2 terminal status (`Ended` only), adapter/game version, SC2 data-version/build fingerprint, and map identity;
 - immutable participant/team/build IDs and admitted SHA-256 values;
-- host-owned JoinGame bindings that correlate each assignment ID to one unique SC2 player ID;
+- host-owned JoinGame bindings that correlate each assignment ID to one unique SC2 player ID (not yet implemented; current runner stdout markers are explicitly untrusted);
 - terminal observer results keyed by SC2 player ID and checked against those JoinGame bindings;
 - replay artifact identity/location, positive bounded byte length, persisted/verified SHA-256, and ReplayInfo map/build/player-result metadata;
 - capture and terminal-observation timestamps plus a normalized completed outcome.
