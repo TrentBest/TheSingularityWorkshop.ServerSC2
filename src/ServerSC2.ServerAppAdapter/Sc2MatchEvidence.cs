@@ -7,11 +7,27 @@ public sealed record Sc2ExpectedParticipant(
     string BuildId,
     string BuildSha256);
 
-/// <summary>Host-owned JoinGame identity binding correlated to an immutable assignment.</summary>
+/// <summary>How the participant-to-SC2-player identity was obtained.</summary>
+public enum Sc2ParticipantJoinEvidenceSource
+{
+    Unverified = 0,
+    ParticipantRunnerStdout = 1,
+    HostObservedProtocol = 2
+}
+
+/// <summary>Participant-to-SC2-player identity binding correlated to an immutable assignment.</summary>
 public sealed record Sc2ParticipantJoinEvidence(
     string ParticipantId,
     uint Sc2PlayerId,
-    DateTimeOffset JoinedAtUtc);
+    DateTimeOffset JoinedAtUtc)
+{
+    /// <summary>
+    /// Identity provenance. Runner stdout is diagnostic and is never sufficient to authorize
+    /// result attribution; completion requires an independently host-observed protocol binding.
+    /// </summary>
+    public Sc2ParticipantJoinEvidenceSource Source { get; init; } =
+        Sc2ParticipantJoinEvidenceSource.Unverified;
+}
 
 /// <summary>One participant result captured from the observer's terminal SC2 observation.</summary>
 public sealed record Sc2ParticipantResultEvidence(
@@ -246,6 +262,9 @@ public static class Sc2MatchEvidenceValidator
                     errors.Add("evidence.join-bindings.assignment-mismatch");
             }
         }
+
+        if (joins.Any(p => p.Source != Sc2ParticipantJoinEvidenceSource.HostObservedProtocol))
+            errors.Add("evidence.join-bindings.source-untrusted");
 
         var terminal = evidence.TerminalResults?.ToArray() ?? [];
         var replay = evidence.Replay;
