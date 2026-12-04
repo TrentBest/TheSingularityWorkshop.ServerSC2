@@ -522,20 +522,20 @@ static void Sc2JoinGameResponseParserIgnoresOtherResponses()
 
 static void Sc2JoinGameResponseParserRejectsInvalidResponses()
 {
-    AssertThrows(
+    AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x02, 0x10, 0x01 }),
         "SC2 rejected");
-    AssertThrows(
+    AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x02, 0x08, 0x00 }),
         "invalid player_id");
-    AssertThrows(
+    AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x80 }),
         "varint");
-    AssertThrows(
+    AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(
             new byte[] { 0x12, 0x02, 0x08, 0x01, 0x12, 0x02, 0x08, 0x02 }),
         "duplicate Response.join_game");
-    AssertThrows(
+    AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x04, 0x08, 0x01, 0x08, 0x02 }),
         "duplicate player_id");
 }
@@ -843,6 +843,16 @@ static void AssertThrows(Action action, string expectedMessage)
         throw new InvalidOperationException($"Expected rejection containing '{expectedMessage}'.");
     }
     catch (InvalidOperationException exception) when (exception.Message.Contains(expectedMessage, StringComparison.Ordinal)) { }
+}
+
+static void AssertInvalidDataThrows(Action action, string expectedMessage)
+{
+    try
+    {
+        action();
+        throw new InvalidOperationException($"Expected invalid-data rejection containing '{expectedMessage}'.");
+    }
+    catch (InvalidDataException exception) when (exception.Message.Contains(expectedMessage, StringComparison.Ordinal)) { }
 }
 
 static void Assert(bool condition, string message)
