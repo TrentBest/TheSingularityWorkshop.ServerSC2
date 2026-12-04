@@ -203,9 +203,15 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             _sessions.Add(request.SessionId, session);
         }
 
-        await session.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Serialize the complete startup transaction against StopAsync/DisposeAsync.
+        // Once admitted to the session dictionary, acquire this gate even if the caller's
+        // token is cancelled; cancellation is then handled by the guarded startup cleanup.
+        await session.Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
+            if (session.Stopping)
+                throw new OperationCanceledException("The SC2 session was stopped before startup could begin.");
+
             foreach (var participant in request.Participants)
             {
                 cancellationToken.ThrowIfCancellationRequested();
