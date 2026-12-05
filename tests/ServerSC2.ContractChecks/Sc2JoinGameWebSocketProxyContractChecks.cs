@@ -70,12 +70,12 @@ internal static class Sc2JoinGameWebSocketProxyContractChecks
             await runner.ConnectAsync(IPAddress.Loopback, proxy.Port).WaitAsync(TimeSpan.FromSeconds(2));
             await using var runnerStream = runner.GetStream();
             await runnerStream.WriteAsync(Encoding.ASCII.GetBytes(
-                "GET /sc2api HTTP/1.1\\r\\n" +
-                "Host: 127.0.0.1\\r\\n" +
-                "Upgrade: websocket\\r\\n" +
-                "Connection: Upgrade\\r\\n" +
-                "Sec-WebSocket-Version: 13\\r\\n" +
-                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n\\r\\n"));
+                "GET /sc2api HTTP/1.1\r\n" +
+                "Host: 127.0.0.1\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Sec-WebSocket-Version: 13\r\n" +
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"));
             var runnerHandshake = await ReadHttpHeadersAsync(runnerStream)
                 .WaitAsync(TimeSpan.FromSeconds(2));
             if (!runnerHandshake.StartsWith("HTTP/1.1 101", StringComparison.Ordinal))
@@ -86,16 +86,16 @@ internal static class Sc2JoinGameWebSocketProxyContractChecks
             await using var upstreamStream = upstream.GetStream();
             var upstreamRequest = await ReadHttpHeadersAsync(upstreamStream)
                 .WaitAsync(TimeSpan.FromSeconds(2));
-            var keyLine = upstreamRequest.Split("\\r\\n", StringSplitOptions.RemoveEmptyEntries)
+            var keyLine = upstreamRequest.Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
                 .Single(line => line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase));
             var key = keyLine[(keyLine.IndexOf(':') + 1)..].Trim();
             var accept = Convert.ToBase64String(SHA1.HashData(
                 Encoding.ASCII.GetBytes(key + WebSocketGuid)));
             await upstreamStream.WriteAsync(Encoding.ASCII.GetBytes(
-                "HTTP/1.1 101 Switching Protocols\\r\\n" +
-                "Upgrade: websocket\\r\\n" +
-                "Connection: Upgrade\\r\\n" +
-                $"Sec-WebSocket-Accept: {accept}\\r\\n\\r\\n"));
+                "HTTP/1.1 101 Switching Protocols\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                $"Sec-WebSocket-Accept: {accept}\r\n\r\n"));
 
             var frame = await ReadClientWebSocketFrameAsync(upstreamStream)
                 .WaitAsync(TimeSpan.FromSeconds(2));
