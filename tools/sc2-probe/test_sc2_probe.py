@@ -37,6 +37,18 @@ class CleanupProcess:
 
 
 class CleanupProcessTests(unittest.TestCase):
+    def test_process_already_exited_before_cleanup_is_marked_unexpected(self):
+        process = CleanupProcess(707)
+        process.returncode = 17
+
+        outcomes = cleanup_processes(
+            [("unexpected-exit", process)], 0.1, platform_name="posix"
+        )
+
+        self.assertTrue(outcomes[0]["already_exited"])
+        self.assertTrue(outcomes[0]["unexpected_exit_before_cleanup"])
+        self.assertEqual(outcomes[0]["exit_code"], 17)
+
     def test_signal_race_records_already_exited_and_continues_other_processes(self):
         import subprocess
         from unittest.mock import patch
