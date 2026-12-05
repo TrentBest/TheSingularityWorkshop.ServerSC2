@@ -56,13 +56,12 @@ The worker manifest and stdout are candidate capture inputs, not authority by th
 
 ## Bot compatibility and open ladder
 
-ServerSC2 is a host for compatible SC2 bots, not a SingularityBot-only host.
+ServerSC2 is intended to become a host for compatible SC2 bots, not a SingularityBot-only host. The current process adapter is still a SingularityBot compatibility shim; it uses that runner's existing CLI contract, including --GamePort, --StartPort, --OpponentId, --definition, and the legacy --ladder selector. The latter selects the runner's multiplayer SC2API JoinGame path; it does not contact Blizzard matchmaking or discover an external ladder host. ServerSC2 creates and owns the private game itself.
 
-- Admission identifies an immutable bot build and its content hash. The artifact may be built with SingularityBot, ExampleBot, or an independent implementation.
-- The host-facing contract is a documented runner launch/attachment contract: trusted executable artifact, fixed host-supplied arguments or environment, assigned SC2 listener, bounded working directory/resources, and structured join/result evidence.
-- A bot must implement or be packaged behind that contract and speak the supported SC2API protocol. It does not need to reference SingularityBot assemblies or inherit its strategy.
+- The future generic admission contract is an immutable bot build and content hash, a trusted executable artifact, fixed host-supplied arguments or environment, an assigned SC2 listener, bounded working directory/resources, and structured join/result evidence.
+- A bot must implement or be packaged behind that generic contract and speak the supported SC2API protocol. It does not need to reference SingularityBot assemblies or inherit its strategy.
 - SingularityBot is a first-class example and development toolkit: bot developers can reuse its protocol adapter, ExampleBot foundations, and strategy infrastructure to create their own behaviors. Those are developer conveniences, not ladder admission requirements.
-- ServerSC2 must not copy SingularityBot strategy or require its private CLI flags such as `--OpponentId`. Any SingularityBot-specific adapter belongs in the bot package or an explicit compatibility shim, outside the generic host contract.
+- The current adapter may use SingularityBot-specific arguments as an explicit compatibility shim. A future generic host adapter must not require private flags such as --OpponentId or --definition.
 - Artifact resolution and SHA-256 verification remain host-owned. Never accept arbitrary executable paths or command lines from entrant metadata.
 
 ## Current implementation sequence (candidate topology; not live-proven)
@@ -73,16 +72,16 @@ The ServerSC2 C# supervisor now wires the following exact two-participant path. 
 2. Resolve and hash-verify both immutable participant runner artifacts and the separately host-pinned observer executable before starting any process.
 3. Create an opaque host-owned evidence workspace and lease two participant listeners, one observer listener, and the current seven-port multiplayer block.
 4. Start both participant SC2 clients and the independent observer SC2 client, each with its own listener.
-5. Start Participant A's runner with the trusted CreateGame/map arguments and Participant B's runner with only its own player listener. Participant A creates the game and joins as an ordinary player; Participant B joins independently.
-6. Wait for both participant runners to emit `SC2_JOINED`. These are runner-controlled stdout markers only; they are not host-owned JoinGame acknowledgements. The runtime records their IDs with `ParticipantRunnerStdout` provenance and cannot use them to authorize Completed.
-7. Wait for the observer SC2 listener, then launch the host-pinned observer worker. The runtime currently supplies Participant A's runner-reported ID as `--observed-player-id`; this is a candidate startup input, not a host-verified assignment identity.
+5. Start Participant A's runner first. Its host-owned relay sends Request.create_game on Participant A's SC2 connection, validates Response.create_game, and then forwards the runner's Ping/JoinGame traffic on that same connection.
+6. Wait for the host relay to observe Participant A's server Response.join_game player ID. Only then start Participant B's runner and wait for Participant B's independently host-observed player ID. Runner stdout markers are retained only for diagnostics.
+7. Wait for the observer SC2 listener, then launch the host-pinned observer worker with Participant A's host-observed ID as --observed-player-id.
 8. Require the worker's observer-join readiness marker to report the same observed player ID and a distinct nonzero observer player ID.
-9. The worker waits for SC2 `Status.Ended`, requires resolved terminal results, saves replay bytes, queries ReplayInfo, and rejects result disagreement between terminal observation and ReplayInfo.
-10. When the worker exits successfully, ServerSC2 reads only the fixed manifest/replay filenames in its own evidence workspace. It attaches the observer process/session identity and immutable assignment, compares trusted map/game/build metadata, and independently reopens and hashes replay bytes. The current player-ID bindings still originate from runner stdout and are explicitly rejected by the evidence validator.
-11. Only a passing `Sc2MatchEvidenceValidator` result can produce `Completed`. Missing, mismatched, tampered, or unverified evidence fails closed; there is no competitor-hosted fallback.
-12. Stop all runners, observer worker, and SC2 process trees with bounded cleanup. Retain the evidence workspace for explicit host retention/cleanup policy.
+9. The worker waits for SC2 Status.Ended, requires resolved terminal results, saves replay bytes, queries ReplayInfo, and rejects result disagreement between terminal observation and ReplayInfo.
+10. When the worker exits successfully, ServerSC2 reads only the fixed manifest/replay filenames in its own evidence workspace. It attaches the observer process/session identity and immutable assignment, compares trusted map/game/build metadata, and independently reopens and hashes replay bytes.
+11. Only a passing Sc2MatchEvidenceValidator result can produce Completed. Missing, mismatched, tampered, or unverified evidence fails closed; there is no competitor-hosted fallback.
+12. Stop all runners, observer worker, and SC2 process trees with bounded cleanup. Retain runner-diagnostics.json with bounded stdout/stderr, exit codes, and timestamps alongside the observer evidence workspace.
 
-The seven-port reservation and `observed_player_id` choice remain candidate protocol assumptions. Synthetic process tests prove supervisor ordering, replay hashing, and that runner-sourced participant IDs fail closed—not that Blizzard's pinned SC2 build accepts this topology. The current synthetic runtime path intentionally reaches Failed after capture because it has no host-owned participant JoinGame source.
+The synthetic process tests now prove the host relay's CreateGame preamble, sequential host/opponent JoinGame acknowledgements, spoofed stdout rejection, replay hashing, and retained runner diagnostics. They do not prove that Blizzard's pinned SC2 build accepts this topology, that the observer has the intended information perspective, or that the current PortSet layout is correct. A live pinned-build proof remains mandatory.
 
 ## Port allocation
 
