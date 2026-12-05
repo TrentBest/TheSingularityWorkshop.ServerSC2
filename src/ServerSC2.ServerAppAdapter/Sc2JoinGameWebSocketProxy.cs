@@ -19,16 +19,22 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
 
     private readonly TcpListener _listener;
     private readonly int _upstreamPort;
+    private readonly byte[]? _initialRequest;
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource<uint> _playerId =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _gameCreated =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _acceptTask;
     private int _disposed;
 
-    private Sc2JoinGameWebSocketProxy(TcpListener listener, int upstreamPort)
+    private Sc2JoinGameWebSocketProxy(TcpListener listener, int upstreamPort, byte[]? initialRequest)
     {
         _listener = listener;
         _upstreamPort = upstreamPort;
+        _initialRequest = initialRequest;
+        if (initialRequest is null)
+            _gameCreated.TrySetResult(true);
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
         _acceptTask = AcceptAndRelayAsync();
     }
@@ -37,14 +43,20 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
 
     public Task<uint> PlayerId => _playerId.Task;
 
-    public static Sc2JoinGameWebSocketProxy Start(int upstreamPort)
+    /// <summary>Completes after the optional host-owned CreateGame request is acknowledged.</summary>
+    public Task GameCreated => _gameCreated.Task;
+
+    public static Sc2JoinGameWebSocketProxy Start(int upstreamPort, string? createGameMapPath = null)
     {
         if (upstreamPort is < 1 or > 65535)
             throw new ArgumentOutOfRangeException(nameof(upstreamPort));
 
+        var initialRequest = createGameMapPath is null
+            ? null
+            : Sc2CreateGameProtocol.CreateRequest(createGameMapPath);
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start(1);
-        return new Sc2JoinGameWebSocketProxy(listener, upstreamPort);
+        return new Sc2JoinGameWebSocketProxy(listener, upstreamPort, initialRequest);
     }
 
     private async Task AcceptAndRelayAsync()
@@ -60,11 +72,18 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
             await upstream.ConnectAsync(
                 new Uri($"ws://127.0.0.1:{_upstreamPort}/sc2api"), _stop.Token).ConfigureAwait(false);
 
+            // Participant A's runner no longer owns CreateGame. The host sends the
+            // setup request on this same upstream WebSocket before any runner JoinGame
+            // bytes are forwarded, preserving the SC2 connection for the participant.
+            if (_initialRequest is not null)
+                await SendInitialRequestAsync(upstream, _initialRequest, _stop.Token).ConfigureAwait(false);
+
             using var downstream = WebSocket.CreateFromStream(
                 clientStream, isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.FromSeconds(20));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
             var clientToServer = PumpAsync(downstream, upstream, observeJoinGame: false, linked.Token);
             var serverToClient = PumpAsync(upstream, downstream, observeJoinGame: true, linked.Token);
+            _gameCreated.TrySetResult(true);
             var completed = await Task.WhenAny(clientToServer, serverToClient).ConfigureAwait(false);
             linked.Cancel();
             await ObservePumpCompletionAsync(clientToServer).ConfigureAwait(false);
@@ -77,12 +96,49 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested)
         {
+            _gameCreated.TrySetCanceled(_stop.Token);
             _playerId.TrySetCanceled(_stop.Token);
         }
         catch (Exception exception)
         {
+            _gameCreated.TrySetException(exception);
             _playerId.TrySetException(exception);
         }
+    }
+
+    private static async Task SendInitialRequestAsync(
+        ClientWebSocket upstream,
+        byte[] request,
+        CancellationToken cancellationToken)
+    {
+        await upstream.SendAsync(
+            request.AsMemory(), WebSocketMessageType.Binary, endOfMessage: true, cancellationToken)
+            .ConfigureAwait(false);
+
+        using var message = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        WebSocketMessageType? messageType = null;
+        while (true)
+        {
+            var received = await upstream.ReceiveAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (received.MessageType == WebSocketMessageType.Close)
+                throw new WebSocketException(
+                    $"SC2 closed the host setup channel before acknowledging CreateGame; status={received.CloseStatus}.");
+
+            messageType ??= received.MessageType;
+            if (messageType != received.MessageType)
+                throw new InvalidDataException("SC2 changed WebSocket message type during the CreateGame response.");
+            if (message.Length + received.Count > MaximumMessageBytes)
+                throw new InvalidDataException("SC2 CreateGame response exceeded the host relay limit.");
+
+            message.Write(buffer, 0, received.Count);
+            if (received.EndOfMessage)
+                break;
+        }
+
+        if (messageType != WebSocketMessageType.Binary)
+            throw new InvalidDataException("SC2 returned a non-binary CreateGame response.");
+        Sc2CreateGameProtocol.ValidateCreateGameResponse(message.ToArray());
     }
 
     private async Task PumpAsync(
