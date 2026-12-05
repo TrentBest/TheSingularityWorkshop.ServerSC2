@@ -122,10 +122,14 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
 
         public void CaptureStandardError(string? line) => CaptureLine(_standardError, line, false);
 
-        public (IReadOnlyList<string> StandardOutput, IReadOnlyList<string> StandardError) SnapshotDiagnostics()
+        public RunnerDiagnosticSnapshot SnapshotDiagnostics()
         {
             lock (_diagnosticGate)
-                return (Array.AsReadOnly(_standardOutput.ToArray()), Array.AsReadOnly(_standardError.ToArray()));
+                return new RunnerDiagnosticSnapshot(
+                    Array.AsReadOnly(_standardOutput.ToArray()),
+                    Array.AsReadOnly(_standardError.ToArray()),
+                    DroppedStandardOutputLines,
+                    DroppedStandardErrorLines);
         }
 
         private void CaptureLine(List<string> destination, string? line, bool standardOutput)
@@ -148,6 +152,12 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             }
         }
     }
+
+    private sealed record RunnerDiagnosticSnapshot(
+        IReadOnlyList<string> StandardOutput,
+        IReadOnlyList<string> StandardError,
+        int DroppedStandardOutputLines,
+        int DroppedStandardErrorLines);
 
     private sealed record RunnerDiagnosticEntry(
         string ParticipantId,
@@ -995,8 +1005,8 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 runner.ExitCode,
                 runner.ExitedAtUtc,
                 runner.LastError,
-                runner.DroppedStandardOutputLines,
-                runner.DroppedStandardErrorLines,
+                output.DroppedStandardOutputLines,
+                output.DroppedStandardErrorLines,
                 output.StandardOutput,
                 output.StandardError);
         }).ToArray();
