@@ -148,6 +148,8 @@ def write_manifest(path: Path, manifest: dict[str, Any]) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
+
+
 def exchange_protocol(
     connection: Any,
     request: Any,
