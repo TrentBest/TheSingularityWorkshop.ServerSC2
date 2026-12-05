@@ -21,15 +21,18 @@ These are independently supervised processes, not necessarily separate physical 
 
 ## Host-only observer worker package
 
-The observer implementation is a separate executable in `TrentBest/TheSingularityWorkshop.SingularityBot`, not an additional mode inside the participant Runner. It now uses a worker-owned `ClientWebSocket` and the read-only `SC2APIProtocol` generated messages directly; it no longer depends on the protected `SC2API.CSharp` `GameConnection` helpers. The auxiliary project references `SC2APIProtocol` only. The protected `SC2API.CSharp`, `SC2APIProtocol`, and `SingularityBot.Runner` projects remain unchanged.
+The observer implementation is a separate executable in `TrentBest/TheSingularityWorkshop.SingularityBot`, not an additional mode inside the participant Runner. It uses a worker-owned `ClientWebSocket` and the read-only `SC2APIProtocol` generated messages directly; it does not depend on the protected `SC2API.CSharp` `GameConnection` helpers. The auxiliary project references `SC2APIProtocol` only. The protected `SC2API.CSharp`, `SC2APIProtocol`, and `SingularityBot.Runner` projects remain unchanged.
 
-- Current package workflow: [Build host-owned SC2 observer worker package #47459339567](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567) (queued at the time of this update)
-- Source commit: `6166ec578aff44f96cc66d8f88b2427cbc3bcd3f`
-- Artifact name: `singularitybot-observer-host-win-x64`
-- The workflow publishes a self-contained `win-x64` executable, writes `observer-host-package.json` with source commit, size, and executable SHA-256, and uploads exactly those two root files as a 30-day CI artifact.
-- No replacement artifact is verified or registered yet. The previous artifact from source commit `cdf8e87a6de70389348caf8d31a50923dddfd534` (executable SHA-256 `014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873`) is historical and predates the direct-protocol worker; do not register or use it as the current worker.
+- Build workflow: [Build host-owned SC2 observer worker package #47459339567](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567) — succeeded.
+- Artifact: [singularitybot-observer-host-win-x64, ID 15906012966](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567/artifacts/15906012966), expires 2027-01-04.
+- Worker source commit: `6166ec578aff44f96cc66d8f88b2427cbc3bcd3f`. A repository comparison through current development HEAD found no subsequent changes to `src/SingularityBot.ObserverHost/` or `src/SC2APIProtocol/`.
+- Runtime: self-contained `win-x64`; executable: `SingularityBot.ObserverHost.exe`.
+- Executable size: 74,532,403 bytes.
+- Executable SHA-256 (the host trust anchor): `c1adce417a59196f336e5d3aec6a4978f751a6e8ff2e9bd0de45cc24e4574232`.
+- Artifact archive SHA-256: `5d67d06a47db85d95f3e85cca4e2bb1260b6ce3e9309a9524eaa40153324dd38`.
+- I downloaded and inspected the actual archive: it contains exactly the two required root entries, `observer-host-package.json` and `SingularityBot.ObserverHost.exe`; the executable size and SHA-256 match the embedded manifest.
 
-The trusted host package layout remains:
+The trusted host package layout is:
 
 ```text
 <ObserverHostPackageStoreRoot>/
@@ -38,11 +41,20 @@ The trusted host package layout remains:
     observer-host-package.json
 ```
 
-After the new workflow succeeds, download its artifact and verify the manifest and executable digest. Registration is a separate, explicit host-administration action using `tools/Register-ObserverHostPackage.ps1`; this work does not run that script, modify host configuration, set ACLs, launch SC2, or deploy anything. The script accepts exactly the two expected root entries, validates the embedded manifest and executable bytes, creates the digest-named directory using a same-volume staging move, and refuses to overwrite an existing package. The package store must still be protected by the host administrator.
+When explicitly authorized for host installation, download the artifact ZIP and register it with the repository script using the verified executable digest:
+
+```powershell
+.\tools\Register-ObserverHostPackage.ps1 `
+  -ArtifactZipPath .\singularitybot-observer-host-win-x64.zip `
+  -PackageStoreRoot C:\ServerSC2\observer-packages `
+  -ExpectedSha256 c1adce417a59196f336e5d3aec6a4978f751a6e8ff2e9bd0de45cc24e4574232
+```
+
+Registration is a separate, explicit host-administration action. This work has not run that script, modified host configuration, set ACLs, launched SC2, or deployed anything. The script accepts exactly the two expected root entries, validates the embedded manifest and executable bytes, creates the digest-named directory using a same-volume staging move, and refuses to overwrite an existing package. The package store must still be protected by the host administrator.
 
 The production composition root requires `Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot` and `ObserverHostSha256`. The digest in trusted host configuration is the trust anchor; the manifest's schema, source commit, runtime, file name, size, and digest are checked as package metadata. The runtime re-hashes the executable immediately before launch. Never place this worker in a participant bot package or accept its path/digest from a match request.
 
-The previous CI artifact is temporary historical evidence, not a GitHub Release, production registration, or deployment. No current worker package has been registered on a live SC2 machine.
+This artifact is a temporary CI build artifact, not a GitHub Release, production registration, or deployment. No observer package has been registered on a live SC2 machine.
 
 ## ServerApp composition boundary
 
