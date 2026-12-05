@@ -32,7 +32,7 @@ class ManifestPersistenceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "evidence.json"
-            path.write_text('{"status": "previous"}\\n', encoding="utf-8")
+            path.write_text('{"status": "previous"}\n', encoding="utf-8")
 
             with patch("sc2_probe.json.dump", side_effect=TypeError("synthetic serialization failure")):
                 with self.assertRaisesRegex(TypeError, "synthetic serialization failure"):
