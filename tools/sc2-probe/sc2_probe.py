@@ -954,10 +954,16 @@ def cleanup_processes(
         if not outcome.get("terminated") and not outcome.get("already_exited"):
             try:
                 if platform_name == "nt":
-                    subprocess.run(
+                    taskkill_result = subprocess.run(
                         ["taskkill", "/PID", str(process.pid), "/T", "/F"],
                         check=False, capture_output=True, timeout=shutdown_timeout,
                     )
+                    if taskkill_result.returncode != 0:
+                        detail = taskkill_result.stderr.decode("utf-8", errors="replace").strip()
+                        raise OSError(
+                            f"taskkill failed with exit code {taskkill_result.returncode}"
+                            + (f": {detail}" if detail else "")
+                        )
                 else:
                     os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=shutdown_timeout)
