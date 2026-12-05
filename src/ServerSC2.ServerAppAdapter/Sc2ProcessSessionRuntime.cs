@@ -258,12 +258,16 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                     participant.GamePort, _options.RunnerJoinTimeout,
                     session.Sc2Processes[index], cancellationToken).ConfigureAwait(false);
                 session.JoinProxies.Add(
-                    participant.ParticipantId, Sc2JoinGameWebSocketProxy.Start(participant.GamePort));
+                    participant.ParticipantId,
+                    Sc2JoinGameWebSocketProxy.Start(
+                        participant.GamePort,
+                        participant.IsGameHost ? Path.GetFullPath(_options.MapPath) : null));
             }
 
-            foreach (var participant in request.Participants)
+            void StartRunner(string participantId)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var participant = request.Participants.Single(p => p.ParticipantId == participantId);
                 var artifact = artifacts[participant.ParticipantId];
                 var runnerPath = Path.GetFullPath(artifact.RunnerExecutablePath);
                 var definitionPath = Path.GetFullPath(artifact.BotDefinitionPath);
@@ -281,19 +285,10 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 AddArgument(startInfo, "--GamePort", session.JoinProxies[participant.ParticipantId].Port);
                 AddArgument(startInfo, "--StartPort", request.StartPort);
                 AddArgument(startInfo, "--OpponentId", opponent.ParticipantId);
-                // SingularityBot's legacy --ladder switch selects its multiplayer SC2API
-                // JoinGame path; it does not contact Blizzard matchmaking. ServerSC2 owns
-                // these private SC2 processes, endpoints, and the CreateGame lifecycle.
+                // This legacy runner switch selects its multiplayer SC2API JoinGame path.
+                // ServerSC2 owns the local game creation and never contacts matchmaking.
                 startInfo.ArgumentList.Add("--ladder");
-                // SingularityBot's Runner accepts this existing option and performs strict
-                // BotDefinition.Parse + semantic validation before opening its SC2 connection.
                 startInfo.ArgumentList.Add($"--definition={definitionPath}");
-                if (participant.IsGameHost)
-                {
-                    startInfo.ArgumentList.Add("--CreateGame");
-                    startInfo.ArgumentList.Add("--Map");
-                    startInfo.ArgumentList.Add(Path.GetFullPath(_options.MapPath));
-                }
 
                 var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
                 var runner = new Runner { Process = process };
@@ -317,6 +312,17 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
             }
+
+            // Start the game-host runner first. Its relay issues CreateGame on the same
+            // SC2 WebSocket connection that will carry the runner's subsequent JoinGame.
+            var gameHostParticipant = request.Participants.Single(p => p.IsGameHost);
+            StartRunner(gameHostParticipant.ParticipantId);
+            await session.JoinProxies[gameHostParticipant.ParticipantId].GameCreated
+                .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false);
+
+            // Do not let the opponent join until SC2 has acknowledged the host's game setup.
+            foreach (var participant in request.Participants.Where(p => !p.IsGameHost))
+                StartRunner(participant.ParticipantId);
 
             // Join identity is derived exclusively from each relay's server-to-runner
             // Response.join_game payload. Runner stdout remains diagnostic and is not awaited.
