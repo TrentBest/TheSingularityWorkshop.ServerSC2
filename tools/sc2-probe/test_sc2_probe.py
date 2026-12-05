@@ -145,6 +145,28 @@ class CleanupProcessTests(unittest.TestCase):
         self.assertTrue(outcomes[0]["killed_after_timeout"])
         self.assertEqual(outcomes[0]["exit_code"], 0)
 
+    def test_windows_cleanup_fails_closed_when_taskkill_fails(self):
+        import signal
+        import subprocess
+        from unittest.mock import patch
+
+        process = CleanupProcess(606)
+
+        def taskkill(command, **kwargs):
+            return subprocess.CompletedProcess(command, 128, b"", b"Access is denied")
+
+        with patch.object(signal, "CTRL_BREAK_EVENT", 1, create=True):
+            with patch("sc2_probe.subprocess.run", side_effect=taskkill):
+                outcomes = cleanup_processes(
+                    [("windows-tree-denied", process)], 0.1, platform_name="nt"
+                )
+
+        self.assertFalse(outcomes[0].get("killed_after_timeout", False))
+        self.assertFalse(outcomes[0].get("force_killed_after_signal_error", False))
+        self.assertIn("taskkill failed with exit code 128", outcomes[0]["error"])
+        self.assertIn("Access is denied", outcomes[0]["error"])
+        self.assertIsNone(outcomes[0]["exit_code"])
+
 
 class FakeRequest:
     id = None
