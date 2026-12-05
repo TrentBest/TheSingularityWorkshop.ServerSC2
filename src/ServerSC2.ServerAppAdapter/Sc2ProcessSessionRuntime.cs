@@ -99,13 +99,73 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
 
     private sealed class Runner
     {
+        private const int MaximumDiagnosticLinesPerStream = 1024;
+        private const int MaximumDiagnosticLineLength = 4096;
+        private readonly object _diagnosticGate = new();
+        private readonly List<string> _standardOutput = [];
+        private readonly List<string> _standardError = [];
+
         public required Process Process { get; init; }
+        public required string ParticipantId { get; init; }
+        public int ProcessId { get; set; }
+        public int? ExitCode { get; set; }
+        public DateTimeOffset? ExitedAtUtc { get; set; }
         public TaskCompletionSource<RunnerJoin> Joined { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<RunnerResult> Result { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? LastError { get; set; }
+        public int DroppedStandardOutputLines { get; private set; }
+        public int DroppedStandardErrorLines { get; private set; }
+
+        public void CaptureStandardOutput(string? line) => CaptureLine(_standardOutput, line, true);
+
+        public void CaptureStandardError(string? line) => CaptureLine(_standardError, line, false);
+
+        public (IReadOnlyList<string> StandardOutput, IReadOnlyList<string> StandardError) SnapshotDiagnostics()
+        {
+            lock (_diagnosticGate)
+                return (Array.AsReadOnly(_standardOutput.ToArray()), Array.AsReadOnly(_standardError.ToArray()));
+        }
+
+        private void CaptureLine(List<string> destination, string? line, bool standardOutput)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                return;
+
+            lock (_diagnosticGate)
+            {
+                if (destination.Count >= MaximumDiagnosticLinesPerStream)
+                {
+                    if (standardOutput) DroppedStandardOutputLines++;
+                    else DroppedStandardErrorLines++;
+                    return;
+                }
+
+                destination.Add(line.Length <= MaximumDiagnosticLineLength
+                    ? line
+                    : line[..MaximumDiagnosticLineLength]);
+            }
+        }
     }
+
+    private sealed record RunnerDiagnosticEntry(
+        string ParticipantId,
+        int ProcessId,
+        int? ExitCode,
+        DateTimeOffset? ExitedAtUtc,
+        string? LastError,
+        int DroppedStandardOutputLines,
+        int DroppedStandardErrorLines,
+        IReadOnlyList<string> StandardOutput,
+        IReadOnlyList<string> StandardError);
+
+    private sealed record RunnerDiagnosticsManifest(
+        string Schema,
+        string MatchId,
+        string SessionId,
+        DateTimeOffset CapturedAtUtc,
+        IReadOnlyList<RunnerDiagnosticEntry> Runners);
 
     private sealed class Session(
         string matchId,
@@ -138,6 +198,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         public List<Runner> Runners { get; } = [];
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public bool Stopping { get; set; }
+        public bool RunnerDiagnosticsPersisted { get; set; }
     }
 
     private readonly Sc2ProcessRuntimeOptions _options;
@@ -291,15 +352,26 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 startInfo.ArgumentList.Add($"--definition={definitionPath}");
 
                 var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-                var runner = new Runner { Process = process };
-                process.OutputDataReceived += (_, eventArgs) => ObserveRunnerOutput(runner, eventArgs.Data);
+                var runner = new Runner
+                {
+                    Process = process,
+                    ParticipantId = participant.ParticipantId
+                };
+                process.OutputDataReceived += (_, eventArgs) =>
+                {
+                    runner.CaptureStandardOutput(eventArgs.Data);
+                    ObserveRunnerOutput(runner, eventArgs.Data);
+                };
                 process.ErrorDataReceived += (_, eventArgs) =>
                 {
+                    runner.CaptureStandardError(eventArgs.Data);
                     if (!string.IsNullOrWhiteSpace(eventArgs.Data))
-                        runner.LastError = eventArgs.Data;
+                        runner.LastError = eventArgs.Data.Length <= 4096 ? eventArgs.Data : eventArgs.Data[..4096];
                 };
                 process.Exited += (_, _) =>
                 {
+                    runner.ExitCode = SafeExitCode(process);
+                    runner.ExitedAtUtc = DateTimeOffset.UtcNow;
                     if (!runner.Joined.Task.IsCompleted)
                         runner.Joined.TrySetException(new InvalidOperationException(
                             $"Bot runner exited before joining (exit code {SafeExitCode(process)})."));
@@ -308,6 +380,7 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 };
                 if (!process.Start())
                     throw new InvalidOperationException("A bot runner process could not be started.");
+                runner.ProcessId = process.Id;
                 session.Runners.Add(runner);
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
@@ -895,8 +968,50 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             }
         }
 
+        try
+        {
+            await PersistRunnerDiagnosticsAsync(session).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            failures.Add(new IOException("Failed to persist bounded participant runner diagnostics.", exception));
+        }
+
         if (failures.Count != 0)
             throw new AggregateException("One or more SC2 session resources failed to shut down cleanly.", failures);
+    }
+
+    private static async Task PersistRunnerDiagnosticsAsync(Session session)
+    {
+        if (session.RunnerDiagnosticsPersisted)
+            return;
+
+        var entries = session.Runners.Select(runner =>
+        {
+            var output = runner.SnapshotDiagnostics();
+            return new RunnerDiagnosticEntry(
+                runner.ParticipantId,
+                runner.ProcessId,
+                runner.ExitCode,
+                runner.ExitedAtUtc,
+                runner.LastError,
+                runner.DroppedStandardOutputLines,
+                runner.DroppedStandardErrorLines,
+                output.StandardOutput,
+                output.StandardError);
+        }).ToArray();
+
+        var manifest = new RunnerDiagnosticsManifest(
+            "server-sc2.runner-diagnostics.v1",
+            session.MatchId,
+            session.SessionId,
+            DateTimeOffset.UtcNow,
+            Array.AsReadOnly(entries));
+        var path = Path.Combine(session.EvidenceWorkspace.RootPath, "runner-diagnostics.json");
+        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await JsonSerializer.SerializeAsync(
+            stream, manifest, new JsonSerializerOptions { WriteIndented = true }).ConfigureAwait(false);
+        session.RunnerDiagnosticsPersisted = true;
     }
 
     private static int SafeProcessId(Process process)
