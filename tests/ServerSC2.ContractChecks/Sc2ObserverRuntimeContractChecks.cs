@@ -263,7 +263,18 @@ internal static class Sc2ObserverRuntimeContractChecks
                 throw new InvalidOperationException("The completed synthetic session did not retain both observer evidence files.");
 
             await runtime.StopAsync(request.SessionId).ConfigureAwait(false);
-            Console.WriteLine("PASS host relay ignores spoofed runner identity and binds server JoinGame acknowledgements");
+            var runnerDiagnosticsPath = Path.Combine(workspace, "runner-diagnostics.json");
+            if (!File.Exists(runnerDiagnosticsPath))
+                throw new InvalidOperationException("The host did not retain participant runner diagnostics.");
+            using var runnerDiagnostics = JsonDocument.Parse(File.ReadAllText(runnerDiagnosticsPath));
+            var diagnosticRunners = runnerDiagnostics.RootElement.GetProperty("Runners");
+            if (diagnosticRunners.GetArrayLength() != 2 ||
+                !diagnosticRunners.EnumerateArray().Any(runner =>
+                    runner.GetProperty("StandardOutput").EnumerateArray().Any(line =>
+                        line.GetString()?.Contains("SC2_JOINED playerId=99", StringComparison.Ordinal) == true)))
+                throw new InvalidOperationException("The host runner diagnostics did not preserve the spoofed stdout marker for audit.");
+
+            Console.WriteLine("PASS host relay creates game, binds server JoinGame acknowledgements, and retains runner crash diagnostics");
         }
         finally
         {
