@@ -804,42 +804,84 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
     private async ValueTask StopSessionAsync(Session session)
     {
         session.Stopping = true;
+        var failures = new List<Exception>();
+
+        // A failed proxy close must not prevent runner/SC2 process termination.
         foreach (var proxy in session.JoinProxies.Values)
-            await proxy.DisposeAsync().ConfigureAwait(false);
-        foreach (var runner in session.Runners)
-            TryKill(runner.Process);
-        foreach (var process in session.Sc2Processes)
-            TryKill(process);
-        if (session.ObserverWorker is { } observerWorker)
-            TryKill(observerWorker.Process);
+        {
+            try
+            {
+                await proxy.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
+        }
 
         var processes = session.Runners.Select(r => r.Process).Concat(session.Sc2Processes).ToList();
         if (session.ObserverWorker is { } worker)
             processes.Add(worker.Process);
+
+        // Request termination for every process before waiting on any one of them.
+        // This prevents a slow first process from leaving the rest of the match alive.
+        var killFailures = new Dictionary<Process, Exception>();
         foreach (var process in processes)
         {
             try
             {
                 if (!process.HasExited)
-                    await process.WaitForExitAsync().WaitAsync(_options.ProcessStopTimeout).ConfigureAwait(false);
+                    process.Kill(entireProcessTree: true);
             }
-            catch (TimeoutException)
+            catch (InvalidOperationException)
             {
-                TryKill(process);
+                // A process that was never started or has already been disposed is not
+                // a live child that this session can still terminate.
             }
-            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception exception)
+            {
+                killFailures[process] = exception;
+            }
+        }
+
+        foreach (var process in processes)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    await process.WaitForExitAsync()
+                        .WaitAsync(_options.ProcessStopTimeout).ConfigureAwait(false);
+            }
+            catch (TimeoutException exception)
+            {
+                var killFailure = killFailures.GetValueOrDefault(process);
+                failures.Add(new TimeoutException(
+                    $"SC2 session process {SafeProcessId(process)} did not exit within {_options.ProcessStopTimeout} after termination was requested.",
+                    killFailure is null ? exception : new AggregateException(exception, killFailure)));
+            }
+            catch (InvalidOperationException)
+            {
+                // The process was not started or its handle was already disposed.
+            }
+            catch (Exception exception)
+            {
+                failures.Add(new InvalidOperationException(
+                    $"Failed while confirming termination of SC2 session process {SafeProcessId(process)}.", exception));
+            }
             finally
             {
                 process.Dispose();
             }
         }
+
+        if (failures.Count != 0)
+            throw new AggregateException("One or more SC2 session resources failed to shut down cleanly.", failures);
     }
 
-    private static void TryKill(Process process)
+    private static int SafeProcessId(Process process)
     {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { }
-        catch (System.ComponentModel.Win32Exception) { }
+        try { return process.Id; }
+        catch (InvalidOperationException) { return -1; }
     }
 
     private static int SafeExitCode(Process process)
