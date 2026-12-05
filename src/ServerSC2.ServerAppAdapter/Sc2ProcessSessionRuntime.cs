@@ -955,6 +955,8 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 if (!process.HasExited)
                     await process.WaitForExitAsync()
                         .WaitAsync(_options.ProcessStopTimeout).ConfigureAwait(false);
+                if (process.HasExited)
+                    process.WaitForExit(); // Drain redirected stdout/stderr callbacks before persisting diagnostics.
             }
             catch (TimeoutException exception)
             {
