@@ -539,6 +539,19 @@ static void Sc2JoinGameResponseParserRejectsInvalidResponses()
     AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x04, 0x08, 0x01, 0x08, 0x02 }),
         "duplicate player_id");
+    AssertInvalidDataThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x00 }),
+        "invalid protobuf field number");
+    AssertInvalidDataThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x0B }),
+        "unsupported wire type");
+    AssertInvalidDataThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x12, 0x02, 0x08, 0x80 }),
+        "ended inside a varint");
+    AssertInvalidDataThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(
+            new byte[] { 0x12, 0x0B, 0x08, 0x01, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02 }),
+        "exceeds 64 bits");
 }
 
 static void ValidEvidenceCompletesMatch()
