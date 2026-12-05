@@ -117,6 +117,35 @@ class CleanupProcessTests(unittest.TestCase):
         self.assertNotIn("error", outcomes[0])
 
 
+    def test_windows_cleanup_uses_taskkill_process_tree_fallback(self):
+        import signal
+        import subprocess
+        from unittest.mock import patch
+
+        process = CleanupProcess(505)
+        calls = []
+
+        def taskkill(command, **kwargs):
+            calls.append((command, kwargs))
+            process.returncode = 0
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+        with patch.object(signal, "CTRL_BREAK_EVENT", 1, create=True):
+            with patch("sc2_probe.subprocess.run", side_effect=taskkill):
+                outcomes = cleanup_processes(
+                    [("windows-tree", process)], 0.1, platform_name="nt"
+                )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0][0],
+            ["taskkill", "/PID", "505", "/T", "/F"],
+        )
+        self.assertTrue(calls[0][1]["check"] is False)
+        self.assertTrue(outcomes[0]["killed_after_timeout"])
+        self.assertEqual(outcomes[0]["exit_code"], 0)
+
+
 class FakeRequest:
     id = None
 
