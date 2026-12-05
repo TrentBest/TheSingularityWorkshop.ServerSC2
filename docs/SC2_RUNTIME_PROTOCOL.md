@@ -73,13 +73,15 @@ The runtime is currently limited to exactly two participants. `Sc2MatchProcessPl
 
 ### Observer executable package
 
-SingularityBot Build #2508 publishes the self-contained Windows x64 observer worker as the temporary CI artifact `singularitybot-observer-host-win-x64`:
+The current verified observer worker is the self-contained Windows x64 artifact from the successful [build workflow #47459339567](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567):
 
-- Source commit: `cdf8e87a6de70389348caf8d31a50923dddfd534`
-- Executable SHA-256: `014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873`
-- Build: https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47067162889
+- Source commit: `6166ec578aff44f96cc66d8f88b2427cbc3bcd3f`
+- Artifact: [15906012966](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567/artifacts/15906012966), `singularitybot-observer-host-win-x64`
+- Executable SHA-256 (host trust anchor): `c1adce417a59196f336e5d3aec6a4978f751a6e8ff2e9bd0de45cc24e4574232`
+- Archive SHA-256: `5d67d06a47db85d95f3e85cca4e2bb1260b6ce3e9309a9524eaa40153324dd38`
+- Artifact expiration: 2027-01-04
 
-The host resolver expects the executable and `observer-host-package.json` beneath `{ObserverHostPackageStoreRoot}/{sha256}/`. The trusted configuration digest is the trust anchor; the manifest is checked package metadata. No production host package has been registered.
+The artifact's executable and manifest were downloaded and independently verified. The older Build #2508 / `cdf8e87` / `014c9c...` artifact is stale. The host resolver expects the executable and `observer-host-package.json` beneath `{ObserverHostPackageStoreRoot}/{sha256}/`. The trusted configuration digest is the trust anchor; the manifest is checked package metadata. No production host package has been registered.
 
 ### Verification status
 
