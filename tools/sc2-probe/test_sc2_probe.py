@@ -10,8 +10,39 @@ from sc2_probe import (
     run_participant_hosted_setup_sequence, run_single_bot_computer_setup_sequence,
     run_probe, capture_post_join_observations, capture_single_player_progression,
     build_step_request, cleanup_processes,
-    parse_args, parse_port_pair, validate_config,
+    parse_args, parse_port_pair, validate_config, write_manifest,
 )
+
+
+class ManifestPersistenceTests(unittest.TestCase):
+    def test_manifest_write_replaces_complete_json_and_leaves_no_temporary_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "evidence.json"
+
+            write_manifest(path, {"status": "captured", "gates": {"probe": {"passed": True}}})
+
+            self.assertEqual(
+                json.loads(path.read_text(encoding="utf-8")),
+                {"status": "captured", "gates": {"probe": {"passed": True}}},
+            )
+            self.assertEqual([item.name for item in Path(directory).iterdir()], ["evidence.json"])
+
+    def test_manifest_serialization_failure_preserves_previous_evidence(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "evidence.json"
+            path.write_text('{"status": "previous"}\\n', encoding="utf-8")
+
+            with patch("sc2_probe.json.dump", side_effect=TypeError("synthetic serialization failure")):
+                with self.assertRaisesRegex(TypeError, "synthetic serialization failure"):
+                    write_manifest(path, {"status": "replacement"})
+
+            self.assertEqual(
+                json.loads(path.read_text(encoding="utf-8")),
+                {"status": "previous"},
+            )
+            self.assertEqual([item.name for item in Path(directory).iterdir()], ["evidence.json"])
 
 
 
