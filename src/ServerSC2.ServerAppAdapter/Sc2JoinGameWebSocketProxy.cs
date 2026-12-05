@@ -8,8 +8,8 @@ namespace ServerSC2.ServerAppAdapter;
 
 /// <summary>
 /// A host-owned, single-connection WebSocket relay for one participant SC2 listener.
-/// The participant connects to this relay; the relay connects to the private SC2 listener
-/// and extracts the server's JoinGame response before forwarding it unchanged.
+/// The relay can create the private match on the host connection before forwarding runner
+/// traffic, then extracts the server's JoinGame response before forwarding it unchanged.
 /// </summary>
 internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
 {
