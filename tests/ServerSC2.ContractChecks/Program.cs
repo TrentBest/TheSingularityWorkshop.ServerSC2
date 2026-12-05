@@ -9,7 +9,7 @@ var checks = new (string Name, Action Run)[]
     ("authoring proposal pins exact build, contracts, catalogue, and payload integrity", Sc2BotAuthoringProposalContractChecks.Run),
     ("observer host resolver requires a trusted executable digest and rejects tampering", Sc2ObserverHostResolverContractChecks.Run),
     ("host relay ignores runner identity markers and binds SC2 JoinGame acknowledgements", Sc2ObserverRuntimeContractChecks.Run),
-    ("host relay rejects malformed runner handshakes and cancels pending accepts", Sc2JoinGameWebSocketProxyContractChecks.Run),
+    ("host relay creates the private game, validates handshakes, and captures JoinGame identity", Sc2JoinGameWebSocketProxyContractChecks.Run),
     ("valid profile is accepted", ValidProfileIsAccepted),
     ("overlapping port ranges are rejected", OverlappingRangesAreRejected),
     ("insufficient port capacity is rejected", InsufficientCapacityIsRejected),
