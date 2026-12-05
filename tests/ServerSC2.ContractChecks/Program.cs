@@ -543,6 +543,13 @@ static void Sc2JoinGameResponseParserRejectsInvalidResponses()
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x00 }),
         "invalid protobuf field number");
     AssertInvalidDataThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x10 }),
+        "invalid protobuf field number");
+    AssertInvalidDataThrows(
+        () => Sc2ApiJoinGameResponseParser.ReadPlayerId(
+            new byte[] { 0x12, 0x05, 0x80, 0x80, 0x80, 0x80, 0x10 }),
+        "invalid protobuf field number");
+    AssertInvalidDataThrows(
         () => Sc2ApiJoinGameResponseParser.ReadPlayerId(new byte[] { 0x0B }),
         "unsupported wire type");
     AssertInvalidDataThrows(
