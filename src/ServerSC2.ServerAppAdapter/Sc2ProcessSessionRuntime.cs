@@ -320,26 +320,34 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             await session.JoinProxies[gameHostParticipant.ParticipantId].GameCreated
                 .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false);
 
-            // Do not let the opponent join until SC2 has acknowledged the host's game setup.
+            // Preserve the proven setup order: CreateGame, host JoinGame, then opponent JoinGame.
+            var joined = new List<(string ParticipantId, uint PlayerId, DateTimeOffset JoinedAtUtc)>();
+            var hostPlayerId = await session.JoinProxies[gameHostParticipant.ParticipantId].PlayerId
+                .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false);
+            joined.Add((gameHostParticipant.ParticipantId, hostPlayerId, DateTimeOffset.UtcNow));
+
             foreach (var participant in request.Participants.Where(p => !p.IsGameHost))
                 StartRunner(participant.ParticipantId);
 
+            var opponentAcknowledgements = await Task.WhenAll(request.Participants
+                .Where(p => !p.IsGameHost)
+                .Select(async participant =>
+                    (ParticipantId: participant.ParticipantId,
+                     PlayerId: await session.JoinProxies[participant.ParticipantId].PlayerId
+                         .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false),
+                     JoinedAtUtc: DateTimeOffset.UtcNow))).ConfigureAwait(false);
+            joined.AddRange(opponentAcknowledgements);
+
             // Join identity is derived exclusively from each relay's server-to-runner
             // Response.join_game payload. Runner stdout remains diagnostic and is not awaited.
-            var joined = await Task.WhenAll(request.Participants.Select(async participant =>
-                (Participant: participant,
-                 PlayerId: await session.JoinProxies[participant.ParticipantId].PlayerId
-                     .WaitAsync(_options.RunnerJoinTimeout, cancellationToken).ConfigureAwait(false),
-                 JoinedAtUtc: DateTimeOffset.UtcNow))).ConfigureAwait(false);
             if (joined.Select(binding => binding.PlayerId).Distinct().Count() != request.Participants.Count)
                 throw new InvalidOperationException("The SC2 server acknowledged duplicate participant player IDs.");
 
-            for (var index = 0; index < joined.Length; index++)
+            foreach (var acknowledgement in joined)
             {
-                var acknowledgement = joined[index];
-                session.JoinBindings.Add(acknowledgement.Participant.ParticipantId,
+                session.JoinBindings.Add(acknowledgement.ParticipantId,
                     new Sc2ParticipantJoinEvidence(
-                        acknowledgement.Participant.ParticipantId,
+                        acknowledgement.ParticipantId,
                         acknowledgement.PlayerId,
                         acknowledgement.JoinedAtUtc)
                     {
