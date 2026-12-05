@@ -281,8 +281,9 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
                 AddArgument(startInfo, "--GamePort", session.JoinProxies[participant.ParticipantId].Port);
                 AddArgument(startInfo, "--StartPort", request.StartPort);
                 AddArgument(startInfo, "--OpponentId", opponent.ParticipantId);
-                // The runner deliberately defaults to local mode. Connection arguments alone
-                // must never opt a launch into ladder mode; the trusted host makes that intent explicit.
+                // SingularityBot's legacy --ladder switch selects its multiplayer SC2API
+                // JoinGame path; it does not contact Blizzard matchmaking. ServerSC2 owns
+                // these private SC2 processes, endpoints, and the CreateGame lifecycle.
                 startInfo.ArgumentList.Add("--ladder");
                 // SingularityBot's Runner accepts this existing option and performs strict
                 // BotDefinition.Parse + semantic validation before opening its SC2 connection.
