@@ -843,6 +843,12 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
             {
                 killFailures[process] = exception;
             }
+            catch (Exception exception)
+            {
+                // Preserve the failure but continue issuing termination requests to
+                // every other process owned by this session.
+                killFailures[process] = exception;
+            }
         }
 
         foreach (var process in processes)
