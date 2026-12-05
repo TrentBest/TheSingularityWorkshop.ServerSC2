@@ -21,10 +21,11 @@ public static class Sc2ApiJoinGameResponseParser
         while (offset < responsePayload.Length)
         {
             var key = ReadVarint(responsePayload, ref offset);
-            var fieldNumber = checked((int)(key >> 3));
-            var wireType = (int)(key & 7);
-            if (fieldNumber == 0)
+            var rawFieldNumber = key >> 3;
+            if (rawFieldNumber is 0 or > 0x1FFFFFFF)
                 throw new InvalidDataException("SC2API response contains an invalid protobuf field number.");
+            var fieldNumber = (int)rawFieldNumber;
+            var wireType = (int)(key & 7);
 
             if (fieldNumber == 2 && wireType == 2)
             {
@@ -55,10 +56,11 @@ public static class Sc2ApiJoinGameResponseParser
         while (offset < payload.Length)
         {
             var key = ReadVarint(payload, ref offset);
-            var fieldNumber = checked((int)(key >> 3));
-            var wireType = (int)(key & 7);
-            if (fieldNumber == 0)
+            var rawFieldNumber = key >> 3;
+            if (rawFieldNumber is 0 or > 0x1FFFFFFF)
                 throw new InvalidDataException("Response.join_game contains an invalid protobuf field number.");
+            var fieldNumber = (int)rawFieldNumber;
+            var wireType = (int)(key & 7);
 
             if (fieldNumber == 1 && wireType == 0)
             {
