@@ -2,11 +2,9 @@
 
 ## Decision and current integration candidate
 
-ServerSC2 hosts arbitrary SC2 bot competitions, not just 1v1. A match is defined by an immutable set of admitted bot entrants and a trusted competition format. Supported formats should include 1v1, 2v2, 3v3, FFA, and multi-team formats such as 2v2v2, subject to the pinned SC2 build's actual player, team, and networking limits.
+The target architecture is a host for arbitrary SC2 bot competitions, not just 1v1. The current process runtime is deliberately limited to exactly two participants (1v1); 2v2, 3v3, FFA, and multi-team formats remain future work until player/team setup, port allocation, and evidence attribution are proven against the pinned SC2 build. A match is defined by an immutable set of admitted bot entrants and a trusted competition format.
 
-**The current cross-repository integration candidate is participant-hosted game creation:** Participant A's SC2 connection issues `CreateGame` and then joins as Participant A; Participant B and every additional entrant join from their own SC2 processes; an independent observer joins from its own SC2 process. Participant A remains an ordinary competitor and must not receive observer data or authority over another entrant. The observer is infrastructure, never a competitor, and owns read-only observation, terminal-result collection, and replay capture.
-
-This candidate is grounded in the SingularityBot runner contract and source inspection, and is the sequence selected in ServerSC2 issue #1. It is **not live-proven**. Do not substitute the earlier observer-created-game sequence as the integration contract, and do not describe this topology as operational until the pinned-build proof gates below pass. If later protocol evidence requires a different sequence, update both repositories' versioned contracts and tests together before production wiring.
+**The current cross-repository integration candidate is host-owned game creation on Participant A's SC2 connection:** ServerSC2's host relay connects to Participant A's local SC2 listener, sends a host-generated `Request.create_game` with the trusted map and exactly two Participant entries, consumes the structured `Response.create_game`, and then relays Participant A's runner traffic over that same WebSocket connection. The runtime waits for the host-observed `Response.join_game` player ID before starting Participant B's runner. Participant A remains an ordinary competitor; its runner does not own game creation and must not receive observer data or authority over another entrant. The observer is infrastructure, never a competitor, and owns read-only observation, terminal-result collection, and replay capture.
 
 The number of competitors and their team grouping come from the immutable match assignment. ServerSC2 must not hard-code two participants, a single opponent, or a binary win/loss model. The exact SC2 player/team setup mapping must be verified against the pinned game build before each format is enabled.
 
@@ -14,7 +12,7 @@ The number of competitors and their team grouping come from the immutable match 
 
 | Process | Responsibility | Authority |
 |---|---|---|
-| Participant A SC2 instance | Create the multiplayer game and join as Participant A; expose only Participant A's player listener | Ordinary entrant; no observer privileges or cross-entrant access |
+| Participant A SC2 instance | Host the local multiplayer game after ServerSC2 sends `Request.create_game` on its listener; accept Participant A's subsequent JoinGame | Ordinary entrant; no observer privileges or cross-entrant access |
 | Independent observer SC2 instance | Join the created game as observer, monitor lifecycle, collect replay/result evidence | Match observation only; no player actions |
 | Player SC2 instance per remaining entrant | Expose that entrant's SC2API listener and provide its observation/action channel | That entrant's game session only |
 | Bot runner per entrant | Connect only to its assigned player listener and submit actions for that entrant | That entrant only |
@@ -23,40 +21,28 @@ These are independently supervised processes, not necessarily separate physical 
 
 ## Host-only observer worker package
 
-The observer implementation is a separate executable in \`TrentBest/TheSingularityWorkshop.SingularityBot\`, not an additional mode inside the participant Runner. Its CI Build workflow produces a self-contained Windows x64 executable and a descriptive package manifest.
+The observer implementation is a separate executable in `TrentBest/TheSingularityWorkshop.SingularityBot`, not an additional mode inside the participant Runner. It now uses a worker-owned `ClientWebSocket` and the read-only `SC2APIProtocol` generated messages directly; it no longer depends on the protected `SC2API.CSharp` `GameConnection` helpers. The auxiliary project references `SC2APIProtocol` only. The protected `SC2API.CSharp`, `SC2APIProtocol`, and `SingularityBot.Runner` projects remain unchanged.
 
-- CI run: [SingularityBot Build #2508](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47067162889) (all build and test steps passed)
-- Sith policy run: [#2817](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47067164428) (passed)
-- Artifact name: \`singularitybot-observer-host-win-x64\`
-- Artifact ID: \`15699928024\` (temporary GitHub Actions artifact; expires 2027-01-02)
-- Source commit: \`cdf8e87a6de70389348caf8d31a50923dddfd534\`
-- Archive SHA-256: \`eac2aa4a4313222c715e4d166686ebddd8dd04900a3fcd06941cc6ef33f7bee5\`
-- Executable: \`SingularityBot.ObserverHost.exe\` (74,568,411 bytes)
-- Executable SHA-256: \`014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873\` (independently recomputed from the downloaded artifact and matched against the embedded manifest)
+- Current package workflow: [Build host-owned SC2 observer worker package #47459339567](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567) (queued at the time of this update)
+- Source commit: `6166ec578aff44f96cc66d8f88b2427cbc3bcd3f`
+- Artifact name: `singularitybot-observer-host-win-x64`
+- The workflow publishes a self-contained `win-x64` executable, writes `observer-host-package.json` with source commit, size, and executable SHA-256, and uploads exactly those two root files as a 30-day CI artifact.
+- No replacement artifact is verified or registered yet. The previous artifact from source commit `cdf8e87a6de70389348caf8d31a50923dddfd534` (executable SHA-256 `014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873`) is historical and predates the direct-protocol worker; do not register or use it as the current worker.
 
-The trusted host must register the executable under a protected package store using the digest as its package directory:
+The trusted host package layout remains:
 
-\`\`\`text
+```text
 <ObserverHostPackageStoreRoot>/
   <executable-sha256>/
     SingularityBot.ObserverHost.exe
     observer-host-package.json
-\`\`\`
+```
 
-Register the downloaded CI zip on the host with the repository script:
+After the new workflow succeeds, download its artifact and verify the manifest and executable digest. Registration is a separate, explicit host-administration action using `tools/Register-ObserverHostPackage.ps1`; this work does not run that script, modify host configuration, set ACLs, launch SC2, or deploy anything. The script accepts exactly the two expected root entries, validates the embedded manifest and executable bytes, creates the digest-named directory using a same-volume staging move, and refuses to overwrite an existing package. The package store must still be protected by the host administrator.
 
-\`\`\`powershell
-.\tools\Register-ObserverHostPackage.ps1 \`
-  -ArtifactZipPath .\singularitybot-observer-host-win-x64.zip \`
-  -PackageStoreRoot C:\ServerSC2\observer-packages \`
-  -ExpectedSha256 014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873
-\`\`\`
+The production composition root requires `Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot` and `ObserverHostSha256`. The digest in trusted host configuration is the trust anchor; the manifest's schema, source commit, runtime, file name, size, and digest are checked as package metadata. The runtime re-hashes the executable immediately before launch. Never place this worker in a participant bot package or accept its path/digest from a match request.
 
-The script accepts exactly the two expected root entries, validates the embedded manifest and executable bytes, creates the digest-named directory using a same-volume staging move, and refuses to overwrite an existing package. It does not modify host configuration, set ACLs, launch SC2, or deploy anything. The package store must still be protected by the host administrator. ServerSC2 CI #440 runs the script against synthetic archives and passes valid registration, idempotency, wrong-pin rejection, and same-size executable-tamper rejection checks.
-
-The production composition root requires \`Sc2GameSessionHostOptions.ObserverHostPackageStoreRoot\` and \`ObserverHostSha256\`. The digest in trusted host configuration is the trust anchor; the manifest's schema, source commit, runtime, file name, size, and digest are checked as package metadata. The runtime re-hashes the executable immediately before launch. Never place this worker in a participant bot package or accept its path/digest from a match request.
-
-This artifact is a temporary CI build artifact, not a GitHub Release, production registration, or deployment. The host package has not yet been registered on a live SC2 machine.
+The previous CI artifact is temporary historical evidence, not a GitHub Release, production registration, or deployment. No current worker package has been registered on a live SC2 machine.
 
 ## ServerApp composition boundary
 
@@ -66,7 +52,7 @@ This artifact is a temporary CI build artifact, not a GitHub Release, production
 
 The worker writes `observer-capture.SC2Replay` and `observer-capture.json`. Its versioned manifest contains the observer/observed player IDs, terminal observation results, ReplayInfo results, replay byte count/SHA-256, map name, game version, data version/build/base build, capture-start timestamp, and terminal-observed timestamp.
 
-The worker manifest and stdout are candidate capture inputs, not authority. ServerSC2 attaches a host-generated observer session ID, the observer-worker PID, the observer SC2-client PID, and the host-pinned observer executable SHA-256. **Current identity limitation:** participant player IDs are presently parsed from each participant runner's `SC2_JOINED` stdout marker. That is participant-controlled input, not a host-owned JoinGame acknowledgement. The runtime labels these bindings `ParticipantRunnerStdout`, and `Sc2MatchEvidenceValidator` rejects them with `evidence.join-bindings.source-untrusted`; they may coordinate candidate observer startup but cannot authorize result attribution or Completed. A host-owned SC2 protocol observation/bridge must replace this source before production completion is enabled. The validator continues to check observer identity, immutable assignment, terminal/replay result agreement, trusted map/game metadata, and independently hashed replay bytes. Evidence workspaces are retained after process shutdown.
+The worker manifest and stdout are candidate capture inputs, not authority by themselves. ServerSC2 attaches a host-generated observer session ID, the observer-worker PID, the observer SC2-client PID, and the host-pinned observer executable SHA-256. Participant player IDs now come from the host relay's parsed server-to-runner `Response.join_game` payload; runner stdout markers (including `SC2_JOINED`) are retained only as diagnostics and never authorize identity or result attribution. The validator checks those host-observed bindings against the immutable assignment, observer identity, terminal/replay result agreement, trusted map/game metadata, and independently hashed replay bytes. The worker's observer-side ID and replay metadata remain worker-reported capture inputs; live SC2 validation is still required before treating the full chain as operational. Evidence workspaces are retained after process shutdown.
 
 ## Bot compatibility and open ladder
 
