@@ -40,6 +40,14 @@ Source links:
 - https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/blob/development/src/SingularityBot/Program.cs
 - https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/blob/development/src/SingularityBot.Runner/Program.cs
 
+### Private ServerSC2 hosting is not Blizzard ladder matchmaking
+
+The SingularityBot runner currently uses the legacy `--ladder` switch to select its multiplayer SC2API connection path. Source inspection shows that this switch is consumed by `SingularityBot.Program.Run`; the runner then calls `GameConnection.RunLadder`, which connects to the explicitly supplied `GamePort` and submits `Request.join_game` using the supplied `StartPort` layout.
+
+For ServerSC2, this is a compatibility switch for the bot's existing multiplayer transport—not a request to discover, join, or depend on a Blizzard ladder host or matchmaking queue. ServerSC2 owns the match lifecycle: it starts the local SC2 processes, supplies the private loopback endpoints, and has the designated participant create the configured local multiplayer game. No ladder host is selected or contacted by this hosting path.
+
+Do not remove or rename the bot-side `--ladder` contract as part of ServerSC2 work: that would cross the protected SingularityBot project boundary. If a clearer bot CLI is ever desired, it must be designed as a separate, explicitly approved bot change and preserve the existing ladder-compatible launch path.
+
 ## Current ServerSC2 implementation (observer-hosted candidate; not live-proven)
 
 The current `Sc2ProcessSessionRuntime` supervises the two-participant plus neutral-observer candidate topology:
