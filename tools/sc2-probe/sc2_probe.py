@@ -928,6 +928,7 @@ def cleanup_processes(
         outcome: dict[str, Any] = {"role": role, "pid": process.pid}
         if process.poll() is not None:
             outcome["already_exited"] = True
+            outcome["unexpected_exit_before_cleanup"] = True
             outcome["exit_code"] = process.returncode
             outcomes.append(outcome)
             continue
@@ -1188,7 +1189,18 @@ def run_probe(config: ProbeConfig) -> int:
             for item in manifest["cleanup"]["processes"]
         ) and len(manifest["cleanup"]["processes"]) == len(processes)
         manifest["finished_utc"] = utc_now()
-        if not manifest["cleanup"]["complete"]:
+        unexpected_exits = [
+            {"role": item["role"], "pid": item["pid"], "exit_code": item.get("exit_code")}
+            for item in manifest["cleanup"]["processes"]
+            if item.get("unexpected_exit_before_cleanup")
+        ]
+        manifest["gates"]["process_lifecycle"] = {
+            "passed": not unexpected_exits,
+            "unexpected_exits_before_cleanup": unexpected_exits,
+        }
+        if unexpected_exits and "error" not in manifest:
+            manifest["error"] = "One or more SC2 processes exited before probe cleanup"
+        if not manifest["cleanup"]["complete"] or unexpected_exits:
             manifest["status"] = "failed"
             return_code = 1
         write_manifest(config.output_dir / "evidence.json", manifest)
