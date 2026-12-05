@@ -123,7 +123,7 @@ internal sealed class Sc2JoinGameWebSocketProxy : IAsyncDisposable
             var received = await upstream.ReceiveAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
             if (received.MessageType == WebSocketMessageType.Close)
                 throw new WebSocketException(
-                    $"SC2 closed the host setup channel before acknowledging CreateGame; status={received.CloseStatus}.");
+                    $"SC2 closed the host setup channel before acknowledging CreateGame; status={upstream.CloseStatus}.");
 
             messageType ??= received.MessageType;
             if (messageType != received.MessageType)
