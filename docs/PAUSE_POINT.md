@@ -19,9 +19,9 @@
 - ServerSC2 CI #418 passed: [run](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47063823457). Core build, adapter build, Python preflight tests, TRX adapter tests, and **39/39 contract checks** passed.
 - ServerSC2 CI #484 passed: [run](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47253763139). Core and adapter builds, Python probe tests, TRX adapter tests, observer-package registration checks, and **43/43 contract checks** passed.
 - The new synthetic-process contract starts fake SC2 listeners, participant runners, and the host-pinned observer worker through the production relay. The fake SC2 listeners return distinct protobuf JoinGame acknowledgements while both runners deliberately print the spoofed player ID `99`. The runtime reaches Completed only using the host-observed IDs and retained synthetic terminal/replay evidence. This proves the implemented relay and assignment-binding path at the synthetic protocol boundary; it does not launch StarCraft II.
-- SingularityBot Build #2508 passed: [run](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47067162889). It publishes a self-contained Windows x64 observer worker package.
-- Observer executable SHA-256: `014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873`.
-- Verified temporary artifact: [workflow #47459339567 / artifact 15906012966](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567/artifacts/15906012966), source commit `6166ec578aff44f96cc66d8f88b2427cbc3bcd3f`, executable SHA-256 `c1adce417a59196f336e5d3aec6a4978f751a6e8ff2e9bd0de45cc24e4574232`, archive SHA-256 `5d67d06a47db85d95f3e85cca4e2bb1260b6ce3e9309a9524eaa40153324dd38`, expires 2027-01-04. The archive was downloaded and its two entries, size, and executable digest were verified. The prior `cdf8e87` artifact is stale. No package registration or host configuration change has been performed.
+- **Current observer worker candidate:** successful [build workflow #47459339567](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567), source commit `6166ec578aff44f96cc66d8f88b2427cbc3bcd3f`, artifact [15906012966](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/actions/runs/47459339567/artifacts/15906012966), package `singularitybot-observer-host-win-x64`, expires 2027-01-04.
+- Executable SHA-256 (the host trust anchor): `c1adce417a59196f336e5d3aec6a4978f751a6e8ff2e9bd0de45cc24e4574232`.
+- Artifact archive SHA-256: `5d67d06a47db85d95f3e85cca4e2bb1260b6ce3e9309a9524eaa40153324dd38`. The archive was downloaded and its two entries, executable size, and digest were verified. The older Build #2508 / `cdf8e87` / `014c9c...` package is stale and must not be registered. No package registration or host configuration change has been performed.
 - **No live SC2 observer join, terminal result capture, replay save/read, controlled visibility proof, or end-to-end match has been demonstrated.** The direct-protocol observer worker package now builds and its actual artifact/manifest/hash have been verified, but it is not registered on a host. Explicit host installation and trusted-hash configuration remain separate steps. Do not make a live-operational support claim yet.
 
 ## Host package registration
@@ -30,7 +30,7 @@ The trusted package store layout is:
 
 ```text
 <ObserverHostPackageStoreRoot>/
-  014c9c5f183fd22d0ed5ad9e84ea29026053667d1dc4aba0a53713e1ef510873/
+  c1adce417a59196f336e5d3aec6a4978f751a6e8ff2e9bd0de45cc24e4574232/
     SingularityBot.ObserverHost.exe
     observer-host-package.json
 ```
