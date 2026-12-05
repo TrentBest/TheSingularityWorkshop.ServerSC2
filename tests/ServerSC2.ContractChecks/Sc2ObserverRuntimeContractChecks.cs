@@ -65,6 +65,16 @@ internal static class Sc2ObserverRuntimeContractChecks
                             b"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
                             accept + b"\r\n\r\n"
                         )
+                        # The host relay sends CreateGame before forwarding runner traffic.
+                        first_request = connection.recv(4096)
+                        if not first_request:
+                            continue
+                        if port == 5001:
+                            create_game = bytes([0x0A, 0x00])
+                            connection.sendall(bytes([0x82, len(create_game)]) + create_game)
+                            first_request = connection.recv(4096)
+                            if not first_request:
+                                continue
                         payload = bytes([0x12, 0x02, 0x08, player_id])
                         connection.sendall(bytes([0x82, len(payload)]) + payload)
                         while connection.recv(4096):
@@ -93,6 +103,11 @@ internal static class Sc2ObserverRuntimeContractChecks
                     response += connection.recv(4096)
                 if b"101 Switching Protocols" not in response:
                     raise RuntimeError("host relay did not upgrade the runner WebSocket")
+                # Send one masked binary request so the fake SC2 endpoint can acknowledge JoinGame.
+                mask = bytes([1, 2, 3, 4])
+                payload = bytes([0x0A, 0x00])
+                masked = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
+                connection.sendall(bytes([0x82, 0x80 | len(payload)]) + mask + masked)
                 # Deliberately spoof the stdout player ID. The host must ignore it.
                 print("SC2_JOINED playerId=99", flush=True)
                 while connection.recv(4096):
