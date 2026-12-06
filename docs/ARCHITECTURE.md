@@ -18,7 +18,7 @@ ServerApp (game-neutral competition host)
   -> Experiences (reusable versioned artifacts)
 ```
 
-The observer-host topology is a target architecture, not yet live-SC2-verified. See [OBSERVER_HOST_DESIGN.md](OBSERVER_HOST_DESIGN.md) for process roles, generic bot compatibility, fairness, and proof gates. Current runtime source still implements the earlier two-participant competitor-host path; do not describe it as observer-hosted or format-general until the proof gates close.
+The current production candidate implements the initial two-participant observer-hosted process topology: two participant SC2 clients and runners, a third observer SC2 client, and a separately pinned observer worker. Participant A's SC2 connection is mediated by a host-owned relay that sends CreateGame and captures the server's JoinGame acknowledgement; Participant B starts only after Participant A's server-issued player ID is known. The observer worker is launched with the host-observed Participant A ID as its current target. This path is synthetic-process tested, not live-SC2-proven: the three-client handshake, PortSet layout, observer perspective, terminal results, replay capture, and cleanup still require a pinned Windows SC2 run. The runtime/factory enforce exactly two participants; larger formats remain target architecture, not implemented capability. See [OBSERVER_HOST_DESIGN.md](OBSERVER_HOST_DESIGN.md) and the [first live-match runbook](FIRST_LIVE_MATCH_RUNBOOK.md).
 
 FSM_COS composes approved MicroBundles. ServerSC2 configures and supervises the SC2 session. FSM_Execution remains the workflow executor. Do not conflate bundle composition, process provisioning, and workflow execution.
 
@@ -75,11 +75,11 @@ ServerSC2.ServerAppAdapter implements the game-neutral IGameSessionAdapter contr
 
 The adapter depends on ServerApp.Core through a source project reference, not a published package. CI checks out ServerApp's development branch alongside this repository. The dependency is intentionally isolated in this adapter project; ServerSC2.Core remains independent of ServerApp.
 
-ISc2SessionRuntime is an injected trusted boundary. The current concrete process runtime still implements the earlier two-SC2-process/two-runner competitor-host topology. The target implementation must add an observer process, one player process per entrant, observer join/readiness, and evidence collection. Under the current cross-repository runner contract, only Participant A's assigned runner may issue CreateGame through Participant A's own SC2 connection; the independent observer is read-only and never creates the match.
+ISc2SessionRuntime is an injected trusted boundary. The current concrete process runtime implements the initial two-participant candidate: three SC2 clients (one per participant plus one observer), two participant runners, a host-owned Participant A WebSocket relay, and a separate host-pinned observer worker. The relay—not the runner—sends CreateGame on Participant A's connection, validates the response, and captures the server's JoinGame player ID. Participant B is launched only after Participant A's identity is observed. The observer joins after both participant identities are known and is read-only for match evidence. This is synthetic-process tested only; it is not yet live-proven against a pinned SC2 build.
 
 ## Port allocation
 
-The current core atomically allocates two distinct SC2 listener ports and one shared five-port multiplayer block. That footprint is not assumed to cover an observer plus arbitrary participant count. The target topology requires a protocol-derived PortSet allocation parameterized by the total SC2 client count.
+The current initial 1v1 candidate allocates three distinct SC2 listener ports (two participants plus observer) and reserves a seven-port multiplayer block. Both the seven-port footprint and the complete PortSet payload remain candidate assumptions, not validated SC2 protocol behavior. Port leases are process-local, not OS socket reservations. Do not extrapolate this allocation to larger participant counts or treat it as live-proven.
 
 The full listener and multiplayer footprint must be represented as one typed match lease, checked for overlap/capacity/overflow, and released on every terminal path. A lease is process-local; it is not an OS socket reservation. The process supervisor must handle bind failures, verify actual protocol readiness, and clean up all child processes and leases.
 
@@ -88,11 +88,11 @@ The full listener and multiplayer footprint must be represented as one typed mat
 1. Validate a trusted SC2 profile and an immutable assignment with at least two entrants, explicit format, and team assignments.
 2. Resolve every admitted runner artifact and verify SHA-256 before launch.
 3. Validate that the selected map/game version supports the requested player/team format.
-4. Allocate a topology-correct match-scoped port set for observer and all player clients.
-5. Start Participant A's SC2 process; its assigned runner creates the trusted match and joins as Participant A. Start remaining participant processes/runners and join them independently; start the neutral observer process and join it last.
-6. Start one independent player SC2 process and one runner per entrant using fixed host-owned arguments.
-7. Verify observer readiness and all participant joins, including unique player IDs correlated to immutable entrant/build/team assignments.
-8. Observe terminal game state and preserve observer-authored result plus replay evidence.
+4. Allocate the current candidate three-listener/seven-port lease, while treating the exact multiplayer PortSet semantics as an unresolved live-protocol gate.
+5. Start the two participant SC2 processes and the observer SC2 process with distinct listeners; start Participant A's runner through the host-owned relay.
+6. The relay sends trusted CreateGame on Participant A's SC2 connection, validates its response, then forwards Participant A's JoinGame. Capture the server-issued player ID from the JoinGame acknowledgement; runner stdout is diagnostic only.
+7. Start Participant B's runner only after Participant A's server-issued ID is captured, then capture Participant B's server-issued ID from its own acknowledgement.
+8. Start the separately pinned observer worker after both participant joins; verify observer readiness and record the exact observed-player target. Then observe terminal state and preserve observer-authored result and replay evidence.
 9. Return a validated format-aware terminal snapshot to ServerApp.
 10. Persist match/session history and accept the result idempotently before rating projection.
 
