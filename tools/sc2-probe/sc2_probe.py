@@ -1005,6 +1005,44 @@ def cleanup_processes(
     return outcomes
 
 
+def evaluate_process_lifecycle(
+    cleanup_outcomes: list[dict[str, Any]], *, expected_process_count: int
+) -> dict[str, Any]:
+    """Require complete cleanup and no process that exited before cleanup began."""
+    successful_outcomes = [
+        item.get("terminated", item.get("already_exited", False))
+        or item.get("killed_after_timeout", False)
+        or item.get("force_killed_after_signal_error", False)
+        for item in cleanup_outcomes
+    ]
+    cleanup_complete = (
+        len(cleanup_outcomes) == expected_process_count
+        and all(successful_outcomes)
+    )
+    cleanup_failures = [
+        {
+            "role": item.get("role"),
+            "pid": item.get("pid"),
+            "error": item.get("error", "process cleanup was not confirmed"),
+        }
+        for item, succeeded in zip(cleanup_outcomes, successful_outcomes)
+        if not succeeded
+    ]
+    unexpected_exits = [
+        {"role": item["role"], "pid": item["pid"], "exit_code": item.get("exit_code")}
+        for item in cleanup_outcomes
+        if item.get("unexpected_exit_before_cleanup")
+    ]
+    return {
+        "passed": cleanup_complete and not unexpected_exits,
+        "cleanup_complete": cleanup_complete,
+        "expected_process_count": expected_process_count,
+        "observed_process_count": len(cleanup_outcomes),
+        "cleanup_failures": cleanup_failures,
+        "unexpected_exits_before_cleanup": unexpected_exits,
+    }
+
+
 def run_probe(config: ProbeConfig) -> int:
     config.output_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {
@@ -1203,25 +1241,15 @@ def run_probe(config: ProbeConfig) -> int:
         manifest["cleanup"]["processes"].extend(
             cleanup_processes(processes, config.shutdown_timeout)
         )
-        manifest["cleanup"]["complete"] = all(
-            item.get("terminated", item.get("already_exited", False))
-            or item.get("killed_after_timeout", False)
-            or item.get("force_killed_after_signal_error", False)
-            for item in manifest["cleanup"]["processes"]
-        ) and len(manifest["cleanup"]["processes"]) == len(processes)
+        lifecycle_gate = evaluate_process_lifecycle(
+            manifest["cleanup"]["processes"], expected_process_count=len(processes)
+        )
+        manifest["cleanup"]["complete"] = lifecycle_gate["cleanup_complete"]
         manifest["finished_utc"] = utc_now()
-        unexpected_exits = [
-            {"role": item["role"], "pid": item["pid"], "exit_code": item.get("exit_code")}
-            for item in manifest["cleanup"]["processes"]
-            if item.get("unexpected_exit_before_cleanup")
-        ]
-        manifest["gates"]["process_lifecycle"] = {
-            "passed": not unexpected_exits,
-            "unexpected_exits_before_cleanup": unexpected_exits,
-        }
-        if unexpected_exits and "error" not in manifest:
+        manifest["gates"]["process_lifecycle"] = lifecycle_gate
+        if lifecycle_gate["unexpected_exits_before_cleanup"] and "error" not in manifest:
             manifest["error"] = "One or more SC2 processes exited before probe cleanup"
-        if not manifest["cleanup"]["complete"] or unexpected_exits:
+        if not lifecycle_gate["passed"]:
             manifest["status"] = "failed"
             return_code = 1
         write_manifest(config.output_dir / "evidence.json", manifest)
