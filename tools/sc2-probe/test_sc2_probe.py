@@ -11,7 +11,52 @@ from sc2_probe import (
     run_probe, capture_post_join_observations, capture_single_player_progression,
     build_step_request, cleanup_processes, evaluate_process_lifecycle,
     parse_args, parse_port_pair, validate_config, write_manifest,
+    describe_execution_scope,
 )
+
+
+class ProbeExecutionScopeTests(unittest.TestCase):
+    def config(self, *, setup_sequence=False, race_match=False):
+        return ProbeConfig(
+            executable=Path("SC2.exe"),
+            install_dir=Path("SC2"),
+            map_path=Path("ProbeMap.SC2Map"),
+            output_dir=Path("evidence"),
+            expected_version="Base00000",
+            base_port=5000,
+            startup_timeout=30.0,
+            shutdown_timeout=10.0,
+            setup_sequence=setup_sequence,
+            race_match=race_match,
+        )
+
+    def test_race_match_is_explicitly_classified_as_protocol_probe_not_bot_match(self):
+        scope = describe_execution_scope(self.config(setup_sequence=True, race_match=True))
+
+        self.assertEqual(scope["mode"], "live-sc2-protocol-probe-vs-computer")
+        self.assertFalse(scope["live_sc2_processes_launched"])
+        self.assertFalse(scope["singularitybot_runner_launched"])
+        self.assertFalse(scope["bot_actions_issued"])
+        self.assertFalse(scope["terminal_match_result_captured"])
+        self.assertFalse(scope["replay_captured"])
+        self.assertFalse(scope["production_supervisor_exercised"])
+        self.assertIn("does not launch SingularityBot", scope["note"])
+
+    def test_three_process_setup_is_not_misreported_as_a_bot_runner_match(self):
+        scope = describe_execution_scope(self.config(setup_sequence=True))
+
+        self.assertEqual(scope["mode"], "live-sc2-three-process-join-protocol-probe")
+        self.assertFalse(scope["singularitybot_runner_launched"])
+        self.assertFalse(scope["terminal_match_result_captured"])
+        self.assertFalse(scope["replay_captured"])
+
+    def test_bootstrap_scope_does_not_claim_match_evidence(self):
+        scope = describe_execution_scope(self.config())
+
+        self.assertEqual(scope["mode"], "sc2-process-bootstrap-only")
+        self.assertFalse(scope["singularitybot_runner_launched"])
+        self.assertFalse(scope["terminal_match_result_captured"])
+        self.assertFalse(scope["replay_captured"])
 
 
 class ProcessLifecycleGateTests(unittest.TestCase):
