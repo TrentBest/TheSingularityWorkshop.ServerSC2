@@ -35,6 +35,9 @@ jobs:
       - name: Test contract TRX report adapter
         working-directory: TheSingularityWorkshop.ServerSC2
         run: python tools/ci/run_unittest_with_trx.py --start-directory tools/ci --pattern 'test_*.py' --output tools-ci-adapter-results.trx
+      - name: Validate Simulation Control Deck site contract
+        working-directory: TheSingularityWorkshop.ServerSC2
+        run: python -m unittest tools.ci.test_site_contract
       - name: Test observer package registration script
         working-directory: TheSingularityWorkshop.ServerSC2
         shell: pwsh
