@@ -49,6 +49,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn("StoryBuilder/issues/21#issuecomment-", self.html)
         for href in (
             "docs/ARCHITECTURE.md",
+            "docs/SIMULATION_SERVER.md",
             "docs/OBSERVER_HOST_DESIGN.md",
             "docs/SC2_RUNTIME_PROTOCOL.md",
             "docs/FIRST_LIVE_MATCH_RUNBOOK.md",
