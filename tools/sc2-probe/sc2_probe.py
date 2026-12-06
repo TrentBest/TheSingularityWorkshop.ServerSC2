@@ -134,7 +134,7 @@ def describe_execution_scope(config: ProbeConfig) -> dict[str, Any]:
         note = "Checks SC2 process startup, API ping, build metadata, and cleanup only."
     return {
         "mode": mode,
-        "live_sc2_processes_launched": True,
+        "live_sc2_processes_launched": False,
         "singularitybot_runner_launched": False,
         "bot_actions_issued": False,
         "terminal_match_result_captured": False,
@@ -1151,6 +1151,7 @@ def run_probe(config: ProbeConfig) -> int:
                     start_new_session=os.name != "nt",
                 )
             processes.append((role, process))
+            manifest["execution_scope"]["live_sc2_processes_launched"] = True
             manifest["processes"].append({
                 "role": role,
                 "pid": process.pid,
