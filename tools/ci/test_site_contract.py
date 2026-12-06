@@ -1,0 +1,57 @@
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SITE = ROOT / "site" / "index.html"
+PAGES_WORKFLOW = ROOT / ".github" / "workflows" / "pages.yml"
+
+
+class SimulationControlDeckContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = SITE.read_text(encoding="utf-8")
+        cls.pages_workflow = PAGES_WORKFLOW.read_text(encoding="utf-8")
+
+    def test_all_five_instrument_stations_have_tabs_and_panels(self):
+        for station in ("topology", "lifecycle", "evidence", "workshop", "archive"):
+            with self.subTest(station=station):
+                self.assertIn(f'data-tab="{station}"', self.html)
+                self.assertIn(f'id="view-{station}"', self.html)
+
+    def test_arrival_is_skippable_replayable_and_reduced_motion_aware(self):
+        for marker in ('id="skip"', 'id="replay"', 'id="enter"',
+                       "prefers-reduced-motion: reduce"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.html)
+        self.assertNotRegex(self.html, r"<audio\b[^>]*autoplay")
+
+    def test_current_candidate_is_not_misrepresented_as_live_proven(self):
+        self.assertIn("Participant A's server-observed player ID", self.html)
+        self.assertIn("Not verified", self.html)
+        self.assertIn("CI #563", self.html)
+        self.assertIn("70519de", self.html)
+        self.assertIn("Port leases are process-local coordination", self.html)
+        self.assertNotIn("current production supervisor remains the legacy", self.html)
+        self.assertNotIn("neutral role · evidence collection", self.html)
+
+    def test_source_and_publication_authorities_are_linked(self):
+        for href in (
+            "docs/ARCHITECTURE.md",
+            "docs/OBSERVER_HOST_DESIGN.md",
+            "docs/SC2_RUNTIME_PROTOCOL.md",
+            "docs/FIRST_LIVE_MATCH_RUNBOOK.md",
+            "docs/PAUSE_POINT.md",
+            "docs/STORYBUILDER_HANDOFF.md",
+        ):
+            with self.subTest(href=href):
+                self.assertIn(href, self.html)
+
+    def test_pages_publication_remains_manual_only(self):
+        self.assertRegex(self.pages_workflow, r"(?m)^on:\s*\n\s+workflow_dispatch:\s*$")
+        self.assertNotRegex(self.pages_workflow, r"(?m)^\s+(push|pull_request):")
+
+
+if __name__ == "__main__":
+    unittest.main()
