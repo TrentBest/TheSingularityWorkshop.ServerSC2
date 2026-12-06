@@ -39,13 +39,13 @@ FSM_COS composes approved MicroBundles. ServerSC2 configures and supervises the 
 
 ServerSC2 must not copy the generic bot-build registry or implement its own competing matchmaking/rating system. It must not require entrants to use SingularityBot assemblies or strategy. Tournament/ladder progression belongs above this game adapter: reuse Economy's `Competitor`, `Team`, `Competition`, and `SingleEliminationBracket` primitives through ServerApp. Do not treat `CompetitionFormat.Ladder` as proof that a ladder algorithm, standings projection, or rating system already exists; those are separate future capabilities.
 
-## Generic bot contract
+## Target generic bot contract — not yet implemented
 
-A bot entrant supplies an immutable admitted build artifact and implements the documented host-facing runner contract. The contract defines how the host launches it, supplies its assigned SC2 listener and bounded configuration, observes protocol-level join identity, and collects terminal diagnostics/results. The bot speaks the supported SC2API protocol through its own implementation or a bundled adapter.
+The intended generic admission contract is an immutable admitted build artifact plus a documented host-facing runner contract. That contract must define how the host launches the bot, supplies its assigned SC2 listener and bounded configuration, observes protocol-level join identity, and collects terminal diagnostics/results. A compatible bot speaks the supported SC2API protocol through its own implementation or a bundled adapter.
 
-SingularityBot and ExampleBot are first-class development foundations. Developers can use your SC2 protocol/client code and strategy examples to create their own behaviors, but the ladder host must accept any independently implemented bot that satisfies the same compatibility contract. SingularityBot-specific CLI flags, strategy assumptions, or opponent identity parameters must not leak into ServerSC2's generic orchestration layer.
+SingularityBot and ExampleBot are first-class development foundations. The long-term host must accept any independently implemented bot that satisfies the generic contract; it must not require SingularityBot strategy or assemblies. **Current implementation limitation:** the production 1v1 process adapter still uses the SingularityBot runner CLI/attachment contract as a compatibility shim. The generic arbitrary-bot runner contract and independent non-SingularityBot compatibility proof are future work. SingularityBot-specific flags, strategy assumptions, or opponent identity parameters must not leak into the eventual generic orchestration boundary.
 
-Executable paths, environment allowlists, process limits, and working directories come from trusted host configuration and artifact resolution—not participant metadata.
+Executable paths, environment allowlists, process limits, and working directories must come from trusted host configuration and artifact resolution—not participant metadata.
 
 ## Trust and configuration
 
