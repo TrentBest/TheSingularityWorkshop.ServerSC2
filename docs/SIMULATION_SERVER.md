@@ -2,7 +2,7 @@
 
 ## Intent
 
-ServerSC2 owns one authoritative StarCraft II match for any admitted, SC2-supported competition format. A match consists of a dedicated SC2 simulation-host process that joins as an observer, plus one player SC2 process and one independently launched bot runner per entrant.
+ServerSC2 owns SC2-specific match provisioning, process supervision, lifecycle, and evidence for matches admitted by ServerApp. The long-term target is one dedicated SC2 simulation-host/observer process plus one player SC2 process and one independently launched bot runner per entrant. That is not yet the current production candidate: the concrete runtime is limited to exactly two participants and retains Participant A as the CreateGame connection.
 
 The match assignment—not hard-coded host logic—defines participant count, entrant/build identities, team grouping, and format. The target includes 1v1, 2v2, 3v3, FFA, and multi-team formats such as 2v2v2, subject to proven SC2 limits and game setup semantics.
 
@@ -24,7 +24,7 @@ ServerApp: immutable MatchAssignment (N entrants + teams + format)
       10. stop all child processes and release the match lease
 ```
 
-This is the target flow. The exact order, team mapping, and PortSet semantics must be established by live integration proof. The current source runtime still launches two SC2 processes and two runners with one competitor designated as CreateGame host; that implementation is neither observer-hosted nor format-general.
+This is the target flow, not a description of the current implementation. The current C# runtime implements a synthetic-process-tested 1v1 observer-assisted candidate: two participant SC2 clients and two runners, a third observer SC2 client, and a separately pinned observer worker. A host-owned loopback WebSocket relay sends CreateGame on Participant A's SC2 connection, captures the server-issued JoinGame player ID, and gates Participant B's launch on that identity. The observer worker starts after both participant identities are bound and currently targets Participant A's server-observed player ID. This is not a dedicated neutral simulation host, does not prove neutral/full-vision observer perspective, and is not format-general. The live three-client handshake, PortSet semantics, observer perspective, terminal/replay behavior, and cleanup still require a pinned Windows SC2 run.
 
 ## Authority and isolation
 
@@ -45,7 +45,7 @@ No inferred winner, missing result, incomplete participant set, or ambiguous lif
 
 All player clients use the same pinned game version, map, game settings, and equivalent resource budgets. Player slot and starting-location assignment must be randomized or rotated under trusted match policy while preserving team groupings. Record entrant-to-player mapping, team IDs, assigned slots, start locations, process limits, build hashes, and evidence hashes.
 
-The observer-host role removes the designated-competitor-host asymmetry; it does not by itself eliminate hardware, scheduling, latency, map-side, or resource asymmetries.
+The long-term dedicated-host role is intended to remove the designated-competitor-host asymmetry; it does not by itself eliminate hardware, scheduling, latency, map-side, or resource asymmetries. The current candidate still uses Participant A's SC2 connection for CreateGame, so it has not yet removed that asymmetry.
 
 ## Generic bot compatibility
 
@@ -57,22 +57,22 @@ Executable paths, runtime installation, fixed runner arguments, environment vari
 
 ## Process supervision
 
-The current concrete runtime owns two SC2 process handles and two runner process handles, marker-based readiness/result observation, and process-tree termination. The target supervisor must extend to one observer plus N player SC2 processes and N runners and must:
+The current concrete runtime owns three SC2 process handles (two participant clients and one observer client), two participant runner processes, host-owned JoinGame relay proxies, and a separate host-pinned observer worker. It resolves and verifies immutable participant artifacts and the observer executable before process startup; captures participant identity from server JoinGame responses rather than runner stdout; validates observer terminal/replay evidence before Completed; persists bounded runner diagnostics; and requests process-tree termination across the supervised process set. Runner stdout markers remain diagnostics only. The next implementation gates are:
 - resolve each admitted immutable build through a trusted artifact resolver and verify its SHA-256 before launch;
-- launch the observer as a separate read-only process; only Participant A's assigned runner may issue CreateGame through its own player connection;
-- validate observer readiness and correlate each player result to that player's join acknowledgement and team;
+- replace the current Participant A-hosted game-creation candidate with a separately hosted simulation/observer process only after live protocol and fairness evidence justify that topology; the current relay sends host-generated CreateGame and then forwards Participant A's JoinGame on the same connection;
+- prove live observer readiness and correlate each terminal result to the server-observed participant join identity and immutable assignment;
 - persist bounded per-process stdout/stderr logs;
 - enforce match-duration, memory, and CPU budgets per entrant;
-- capture SC2-authoritative format-aware result and replay evidence from the observer channel;
+- prove live SC2 terminal observation, replay save/ReplayInfo agreement, and independently hashed replay evidence;
 - prove cleanup idempotence under cancellation, timeout, protocol failure, and partial startup;
 - preserve crash diagnostics and partial replay artifacts without marking the match completed.
 
 ## Implementation sequence
 
-1. Prove Participant A CreateGame-and-join, remaining participant joins, and the independent observer join on the pinned SC2 build, including `observed_player_id = 0` semantics.
+1. Prove the current Participant A CreateGame-and-join relay, Participant B join, and independent observer join on the pinned SC2 build, including the candidate's observed-player target and `observed_player_id = 0` semantics.
 2. Derive and test the complete PortSet allocation for observer plus N player clients.
 3. Prove player/team setup and terminal result semantics for each enabled match format.
-4. Implement the independent observer process lifecycle while preserving the versioned Participant A create-and-join runner contract.
+4. Decide from live evidence whether to retain the Participant A-hosted relay or advance to a dedicated simulation-host process; do not silently change the CreateGame/JoinGame contract.
 5. Define the generic runner contract and prove both a SingularityBot runner and an independent bot can attach.
 6. Complete trusted artifact resolution and SHA-256 verification for every immutable entrant build.
 7. Add contract tests for variable participant counts, team identity, observer readiness, result mapping, isolation, and partial-start cleanup.
