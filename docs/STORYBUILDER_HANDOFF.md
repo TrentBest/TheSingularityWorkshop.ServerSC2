@@ -37,6 +37,23 @@ The current observer candidate targets Participant A's host-observed player ID. 
 
 The observer worker artifact is verified but not registered. Registration and trusted host-hash configuration remain explicit operator actions. No live match has yet passed the runbook's acceptance gates.
 
+## Repository-owned Pages implementation
+
+The first repository-owned scene is now implemented in `site/index.html` as the **Simulation Control Deck**. It is a focused instrument with five stations—Topology, Lifecycle, Evidence, Workshop, and Archive—rather than a conventional long-form documentation page. The silent arrival sequence is skippable and replayable, respects reduced-motion preferences, and gives visitors immediate access to the instrument. Navigation returns to the StoryBuilder Workshop/Archive.
+
+The scene corrects the previous page's stale production-topology claim. It now depicts the two participant clients/runners, the host-owned CreateGame/JoinGame relay, and the distinct observer SC2 client plus pinned worker. It explicitly says the observer target is Participant A's server-observed player ID and does not claim neutral/full-vision observation. It also explains that port leases are process-local coordination, not OS socket reservations.
+
+The Evidence station separates:
+- source implementation and synthetic contract/build validation;
+- the pinned live-SC2 handshake and PortSet acceptance gate;
+- observer perspective, terminal/replay behavior, and live cleanup;
+- observer package registration approval;
+- Pages publication authorization.
+
+The page cites CI #563 as a passing contract/build snapshot on `38f23a2`, with documentation-only commits #564–#566 subsequently passing CI. The page itself is on `development`; its current exact-revision CI is tracked separately. The Pages workflow remains manual-dispatch-only. **The scene is source-implemented, not publicly deployed or live-route verified.** Do not treat the GitHub Pages URL as published evidence until the authorized deployment and route check occur.
+
+A dedicated `tools/ci/test_site_contract.py` check now guards the five stations, arrival accessibility controls, source/evidence wording, and manual-only Pages workflow. This is a static content/guardrail test, not a browser/device acceptance test.
+
 ## Shared Workshop arrival contract
 
 Follow StoryBuilder issue [#21 — unified Workshop universe and Pages destinations](https://github.com/TrentBest/StoryBuilder/issues/21): this repository owns its scene and technical truth; StoryBuilder owns narrative continuity and the shared destination register. Target a purposeful 20–45 second opening (or a shorter domain-appropriate equivalent) with Skip, Replay, reduced-motion/instant-entry, keyboard/touch access, no autoplay audio, and immediate access to status and the real interaction. Use the shared Workshop/Archive return affordance and contextual onward passage; the 👐 JAZZ HANDS signature may serve as a visual return marker but never replace accessible text or obscure controls. This is a narrative/presentation relationship, not a new runtime dependency.
