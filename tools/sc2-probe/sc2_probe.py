@@ -648,7 +648,7 @@ def capture_single_player_progression(
         }
         manifest.setdefault("gates", {})[f"progression_observation_{ordinal}"] = observation_gate
         write_manifest(manifest_path, manifest)
-        if observation_response.HasField("status") and observation_response.status == sc2api_pb2.Ended:
+        if observation_response.HasField("status") and observation_response.status == sc2api_pb2.ended:
             capture["ended_during_capture"] = True
             break
 
