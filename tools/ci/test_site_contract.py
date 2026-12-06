@@ -30,9 +30,18 @@ class SimulationControlDeckContractTests(unittest.TestCase):
     def test_current_candidate_is_not_misrepresented_as_live_proven(self):
         self.assertIn("Participant A's server-observed player ID", self.html)
         self.assertIn("Not verified", self.html)
-        self.assertIn("CI #563", self.html)
-        self.assertIn("70519de", self.html)
+        self.assertIn("Simulation Control Deck site-contract test", self.html)
         self.assertIn("Port leases are process-local coordination", self.html)
+        self.assertRegex(
+            self.html,
+            r'actions/runs/\d+">CI #\d+ · latest development head',
+        )
+        self.assertRegex(
+            self.html,
+            r'source <code>[0-9a-f]{40}</code>',
+        )
+        self.assertNotIn("CI #563", self.html)
+        self.assertNotIn("70519de", self.html)
         self.assertNotIn("current production supervisor remains the legacy", self.html)
         self.assertNotIn("neutral role · evidence collection", self.html)
 
