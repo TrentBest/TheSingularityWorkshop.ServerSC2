@@ -656,16 +656,25 @@ def capture_single_player_progression(
     strictly_increasing = len(loops) >= 2 and all(
         current > previous for previous, current in zip(loops, loops[1:])
     )
+    requested_steps_completed = len(loops) == steps
     capture["monotonic_game_loop_progression"] = strictly_increasing
-    capture["passed"] = strictly_increasing
+    capture["requested_steps_completed"] = requested_steps_completed
+    capture["passed"] = strictly_increasing and requested_steps_completed
     capture["completed_utc"] = utc_now()
     manifest.setdefault("gates", {})["progression_capture"] = {
-        "passed": strictly_increasing,
+        "passed": capture["passed"],
+        "requested_steps": steps,
         "sample_count": len(loops),
+        "requested_steps_completed": requested_steps_completed,
         "game_loops": loops,
         "strictly_increasing": strictly_increasing,
+        "ended_during_capture": capture.get("ended_during_capture", False),
     }
     write_manifest(manifest_path, manifest)
+    if not requested_steps_completed:
+        raise RuntimeError(
+            f"SC2 progression gate failed: captured {len(loops)} of {steps} requested observer samples"
+        )
     if not strictly_increasing:
         raise RuntimeError("SC2 progression gate failed: observer game-loop samples did not strictly increase")
     return capture
