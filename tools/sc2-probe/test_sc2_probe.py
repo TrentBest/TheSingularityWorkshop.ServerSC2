@@ -9,9 +9,67 @@ from sc2_probe import (
     exchange_protocol, evaluate_setup_response, evaluate_version_gate, perform_setup_exchange,
     run_participant_hosted_setup_sequence, run_single_bot_computer_setup_sequence,
     run_probe, capture_post_join_observations, capture_single_player_progression,
-    build_step_request, cleanup_processes,
+    build_step_request, cleanup_processes, evaluate_process_lifecycle,
     parse_args, parse_port_pair, validate_config, write_manifest,
 )
+
+
+class ProcessLifecycleGateTests(unittest.TestCase):
+    def test_lifecycle_gate_requires_every_process_cleanup_to_be_confirmed(self):
+        result = evaluate_process_lifecycle(
+            [
+                {"role": "observer", "pid": 101, "terminated": True},
+                {"role": "player-1", "pid": 202, "error": "Access is denied"},
+            ],
+            expected_process_count=2,
+        )
+
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["cleanup_complete"])
+        self.assertEqual(result["cleanup_failures"], [
+            {"role": "player-1", "pid": 202, "error": "Access is denied"},
+        ])
+        self.assertEqual(result["observed_process_count"], 2)
+
+    def test_lifecycle_gate_fails_when_cleanup_record_is_missing(self):
+        result = evaluate_process_lifecycle(
+            [{"role": "observer", "pid": 101, "terminated": True}],
+            expected_process_count=2,
+        )
+
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["cleanup_complete"])
+        self.assertEqual(result["observed_process_count"], 1)
+        self.assertEqual(result["cleanup_failures"], [])
+
+    def test_lifecycle_gate_rejects_unexpected_exit_even_when_process_is_gone(self):
+        result = evaluate_process_lifecycle(
+            [{
+                "role": "player-1", "pid": 202, "already_exited": True,
+                "unexpected_exit_before_cleanup": True, "exit_code": 17,
+            }],
+            expected_process_count=1,
+        )
+
+        self.assertTrue(result["cleanup_complete"])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["unexpected_exits_before_cleanup"], [
+            {"role": "player-1", "pid": 202, "exit_code": 17},
+        ])
+
+    def test_lifecycle_gate_passes_only_after_confirmed_cleanup(self):
+        result = evaluate_process_lifecycle(
+            [
+                {"role": "observer", "pid": 101, "terminated": True},
+                {"role": "player-1", "pid": 202, "killed_after_timeout": True},
+            ],
+            expected_process_count=2,
+        )
+
+        self.assertTrue(result["passed"])
+        self.assertTrue(result["cleanup_complete"])
+        self.assertEqual(result["cleanup_failures"], [])
+        self.assertEqual(result["unexpected_exits_before_cleanup"], [])
 
 
 class ManifestPersistenceTests(unittest.TestCase):
