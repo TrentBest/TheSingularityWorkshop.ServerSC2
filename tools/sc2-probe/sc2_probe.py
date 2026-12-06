@@ -115,6 +115,35 @@ def validate_config(config: ProbeConfig) -> list[str]:
                 errors.append(f"Required local port is already unavailable: {port}")
     return errors
 
+def describe_execution_scope(config: ProbeConfig) -> dict[str, Any]:
+    """State exactly what this standalone probe does and does not prove."""
+    if config.race_match:
+        mode = "live-sc2-protocol-probe-vs-computer"
+        note = (
+            "Launches SC2 processes and drives a probe participant against a Computer; "
+            "it does not launch SingularityBot or prove a bot match."
+        )
+    elif config.setup_sequence:
+        mode = "live-sc2-three-process-join-protocol-probe"
+        note = (
+            "Exercises three SC2 process joins and captures role observations; "
+            "participant connections are protocol probes, not SingularityBot runners."
+        )
+    else:
+        mode = "sc2-process-bootstrap-only"
+        note = "Checks SC2 process startup, API ping, build metadata, and cleanup only."
+    return {
+        "mode": mode,
+        "live_sc2_processes_launched": True,
+        "singularitybot_runner_launched": False,
+        "bot_actions_issued": False,
+        "terminal_match_result_captured": False,
+        "replay_captured": False,
+        "production_supervisor_exercised": False,
+        "note": note,
+    }
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -1056,7 +1085,8 @@ def run_probe(config: ProbeConfig) -> int:
     config.output_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {
         "schema_version": 1,
-        "probe": "server-sc2-race-match" if config.race_match else "server-sc2-three-process-bootstrap",
+        "probe": "server-sc2-live-diagnostic",
+        "execution_scope": describe_execution_scope(config),
         "started_utc": utc_now(),
         "configuration": {
             "executable": str(config.executable),
@@ -1230,9 +1260,9 @@ def run_probe(config: ProbeConfig) -> int:
                         manifest_path=config.output_dir / "evidence.json",
                     )
                 manifest["status"] = (
-                    "live-race-match-progression-captured"
+                    "live-protocol-probe-progression-captured"
                     if config.race_match and config.progression_steps
-                    else "live-race-match-setup-captured"
+                    else "live-protocol-probe-setup-captured"
                     if config.race_match
                     else "live-post-join-capture-passed"
                 )
