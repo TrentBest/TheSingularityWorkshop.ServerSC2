@@ -1089,6 +1089,33 @@ class SinglePlayerProgressionTests(unittest.TestCase):
             self.assertFalse(manifest["gates"]["progression_capture"]["passed"])
             self.assertEqual(len(manifest["protocol_exchanges"]), 4)
 
+    def test_ended_match_cannot_pass_partial_requested_progression(self):
+        def response(kind, game_loop, ended=False):
+            item = self.protocol.Response()
+            if kind == "step":
+                item.step.simulation_loop = game_loop
+            else:
+                item.observation.observation.game_loop = game_loop
+                item.observation.observation.raw_data.SetInParent()
+                if ended:
+                    item.status = self.protocol.Ended
+            return item.SerializeToString()
+
+        player = QueuedFakeSocket([response("step", 1), response("step", 2)])
+        observer = QueuedFakeSocket([response("observation", 1, ended=True)])
+        manifest = {"protocol_exchanges": [], "gates": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "captured 1 of 2"):
+                capture_single_player_progression(
+                    {"observer": observer, "player-1": player}, self.protocol,
+                    steps=2, timeout=2.0, manifest=manifest,
+                    manifest_path=Path(directory) / "evidence.json",
+                )
+            self.assertTrue(manifest["progression_capture"]["ended_during_capture"])
+            self.assertFalse(manifest["progression_capture"]["requested_steps_completed"])
+            self.assertFalse(manifest["gates"]["progression_capture"]["passed"])
+            self.assertEqual(manifest["gates"]["progression_capture"]["sample_count"], 1)
+
     def test_progression_requires_two_bounded_steps_and_exact_roles(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = {"protocol_exchanges": [], "gates": {}}
