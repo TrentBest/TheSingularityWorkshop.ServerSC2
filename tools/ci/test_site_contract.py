@@ -34,7 +34,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn("Port leases are process-local coordination", self.html)
         self.assertRegex(
             self.html,
-            r'actions/runs/\d+">CI #\d+ · latest development head',
+            r'actions/runs/\d+">CI #\d+ · validated development revision',
         )
         self.assertRegex(
             self.html,
