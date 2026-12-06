@@ -1098,7 +1098,7 @@ class SinglePlayerProgressionTests(unittest.TestCase):
                 item.observation.observation.game_loop = game_loop
                 item.observation.observation.raw_data.SetInParent()
                 if ended:
-                    item.status = self.protocol.Ended
+                    item.status = self.protocol.ended
             return item.SerializeToString()
 
         player = QueuedFakeSocket([response("step", 1), response("step", 2)])
