@@ -46,6 +46,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertNotIn("neutral role · evidence collection", self.html)
 
     def test_source_and_publication_authorities_are_linked(self):
+        self.assertIn("StoryBuilder/issues/21#issuecomment-", self.html)
         for href in (
             "docs/ARCHITECTURE.md",
             "docs/OBSERVER_HOST_DESIGN.md",
