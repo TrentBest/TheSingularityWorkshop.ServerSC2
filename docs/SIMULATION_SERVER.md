@@ -1,4 +1,4 @@
-# SimulationServer: observer-hosted SC2 match orchestration
+# SimulationServer: target architecture and current observer-assisted 1v1 candidate
 
 ## Intent
 
