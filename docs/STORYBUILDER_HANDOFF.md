@@ -50,7 +50,7 @@ The Evidence station separates:
 - observer package registration approval;
 - Pages publication authorization.
 
-The page cites CI #563 as a passing contract/build snapshot on `38f23a2`, with documentation-only commits #564–#566 subsequently passing CI. The page itself is on `development`; its current exact-revision CI is tracked separately. The Pages workflow remains manual-dispatch-only. **The scene is source-implemented, not publicly deployed or live-route verified.** Do not treat the GitHub Pages URL as published evidence until the authorized deployment and route check occur.
+The Evidence station now links the exact latest development revision, `cf1d9de06d551dd10b53baf2cf05bc597adeaca4`, to [CI #571](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47693758876). That run passed the site-contract test, SC2 probe preflight, observer registration script tests, core and ServerApp adapter builds, contract checks, and report upload. CI #569 was the first run to execute the new site-contract step; #570 and #571 also passed. These are synthetic/source-level checks, not live SC2 or browser/device acceptance. The Pages workflow remains manual-dispatch-only. **The scene is source-implemented, not publicly deployed or live-route verified.** Do not treat the GitHub Pages URL as published evidence until the authorized deployment and route check occur.
 
 A dedicated `tools/ci/test_site_contract.py` check now guards the five stations, arrival accessibility controls, source/evidence wording, and manual-only Pages workflow. This is a static content/guardrail test, not a browser/device acceptance test.
 
