@@ -40,6 +40,9 @@ class SimulationControlDeckContractTests(unittest.TestCase):
             self.html,
             r'source <code>[0-9a-f]{40}</code>',
         )
+        self.assertIn("CI #583", self.html)
+        self.assertIn("5a8adeb13a92c77970b9ed9d1e9c969f47960ae4", self.html)
+        self.assertIn("latest completed validation before this evidence refresh", self.html)
         self.assertNotIn("CI #563", self.html)
         self.assertNotIn("70519de", self.html)
         self.assertNotIn("current production supervisor remains the legacy", self.html)
