@@ -37,6 +37,10 @@ The envelope's IDs and digests are claims to resolve, not proof of trust. A futu
 6. Persist an immutable accepted proposal and server-owned validation receipt only after successful validation.
 7. Revalidate the pinned proposal immediately before Runner handoff; never launch from browser state or a stale validation result.
 
+## Current upstream contract gate
+
+The source inventory is refreshed against SingularityBot `development` head `003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb`: [UPSTREAM_AUTHORING_CONTRACT_INVENTORY.md](UPSTREAM_AUTHORING_CONTRACT_INVENTORY.md). It records the current typed BotDefinition/schema mismatch, the missing authorable MatchDefinition, standalone (not BotDefinition-embedded) command composition, incomplete remote catalogue publication, and incomplete registered setting-schema population/Studio rendering. The envelope's MatchDefinition slot is not evidence that this upstream contract exists. Keep this boundary closed until the upstream owner publishes a coherent, versioned contract and authoritative validation surface.
+
 ## Explicitly not implemented by this contract
 
 This type does not provide an HTTP endpoint, authentication, persistence, catalogue discovery, SingularityBot validation, runtime compatibility resolution, proposal editing/version history, or Runner launch authorization. Those require the ServerSC2 hosting/API boundary and the corresponding complete upstream SingularityBot contracts. In particular, this envelope does not imply that every command-layer implementation already publishes a complete settings schema or that MatchDefinition authoring is complete.
