@@ -42,7 +42,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn("CI #583", self.html)
         self.assertIn("5a8adeb13a92c77970b9ed9d1e9c969f47960ae4", self.html)
         self.assertIn("5d6472a5963c36b709866f0c03b23209e23408a7", self.html)
-        self.assertIn("latest completed exact-head validation before this Evidence-station refresh", self.html)
+        self.assertIn("Latest completed exact-head validation before this Evidence-station refresh", self.html)
         self.assertIn("Schema-driven authoring", self.html)
         self.assertIn("canonical MatchDefinition", self.html)
         self.assertNotIn("CI #563", self.html)
