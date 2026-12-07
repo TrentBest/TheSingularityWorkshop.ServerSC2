@@ -56,8 +56,9 @@ public sealed class Sc2GameSessionHost : IAsyncDisposable
 }
 
 /// <summary>
-/// Composition root for the two-participant plus neutral-observer SC2 process runtime.
-/// It binds participant and observer executables to host-owned immutable package stores.
+/// Composition root for the current two-participant plus independent-observer SC2 process runtime.
+/// The observer target is Participant A's server-observed player ID; neutral/full-vision perspective is not established.
+/// Participant and observer executables are bound to host-owned immutable package stores.
 /// </summary>
 public static class Sc2GameSessionHostFactory
 {
