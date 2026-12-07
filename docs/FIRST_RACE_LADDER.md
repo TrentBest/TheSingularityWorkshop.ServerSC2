@@ -39,7 +39,7 @@ The first local integration should use the current Terran bot build against nati
 
 The intended host topology remains one neutral SC2 observer/simulation-host process plus one isolated player SC2 process and one SingularityBot runner. The observer creates the game with exactly one Participant and one Computer PlayerSetup; the observer joins with an explicitly configured observed-player perspective; the SingularityBot runner joins the player process. The Computer race changes between the three matches.
 
-The observer must not be replaced by the bot process, and the bot must not receive observer/global vision. The existing legacy two-runner production runtime is not the implementation of this profile.
+The observer must not be replaced by the bot process, and the bot must not receive observer/global vision. The current C# candidate now supervises two participant clients/runners plus a third observer client and separate host-pinned observer worker, but it is synthetic-process tested only. Its observer target is currently Participant A's server-observed player ID; neutral/full-vision perspective and information isolation remain live proof gates.
 
 ## Acceptance gates
 
@@ -74,7 +74,9 @@ The observer must not be replaced by the bot process, and the bot must not recei
 
 ## Current readiness
 
-**Not runnable yet.** The repository's current production supervisor is still the legacy two-player competitor-host implementation. The opt-in probe can attempt the two-player observer setup and capture post-join GameInfo/Observation snapshots, but it has not yet been run against a real local SC2 installation. The schema-backed CreateGame builder and opt-in `--race-match` path now exercise one Participant plus an explicitly raced/difficulty-configured Computer opponent, using two SC2 processes and capturing GameInfo/Observation snapshots. The participant JoinGame is sent by the probe harness; it does not launch SingularityBot. Actual bot-runner launch/attachment, controlled visibility proof, authoritative terminal result capture, replay save/validation, and the three-match scheduler remain outstanding.
+**Not live-runnable yet.** The production supervisor now contains a synthetic-process-tested observer-assisted 1v1 candidate: two participant SC2 clients and runners, a third observer SC2 client, a separate host-pinned observer worker, and host-owned JoinGame relays that bind server-issued player IDs to immutable assignments. Participant B starts only after Participant A's acknowledged identity is known. The worker waits for terminal state, captures results, saves replay bytes, requests ReplayInfo, and submits assignment-bound evidence for independent validation before Completed.
+
+The live Windows SC2 handshake, exact PortSet semantics, observer target/perspective and information isolation, real terminal result/replay capture, and process-tree cleanup remain unproven. The opt-in probe's schema-backed `--race-match` path exercises one Participant plus an explicitly raced/difficulty-configured Computer opponent using two SC2 processes; its bounded `--progression-steps` diagnostic records progression samples, but it does not launch SingularityBot or issue bot strategy actions. The three-match scheduler and complete race-ladder competition policy remain outstanding.
 
 The SingularityBot development branch is actively implementing a Terran economy/production player and has regression coverage plus a headless runner entry point. Its roadmap still distinguishes automated tests from match-verified behavior: the full opening, movement, tactical safety, and intended outcome need a real SC2 match/replay. That is a separate readiness gate; this ServerSC2 repository must not change its strategy or bot-side protocol adapter.
 
