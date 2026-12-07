@@ -100,6 +100,6 @@ Do not use:
 - [Pause point](PAUSE_POINT.md)
 - [StoryBuilder](https://github.com/TrentBest/StoryBuilder)
 
-The StoryBuilder roster still says exact-head validation is queued and links historical CI #571. I updated the existing coordination comment with exact-head CI #619 and asked StoryBuilder to refresh the row while keeping the destination Partial: live SC2 protocol/perspective/replay/cleanup, browser/device acceptance, and Pages publication are still open. See [StoryBuilder #21](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7472135121).
+The StoryBuilder roster still says exact-head validation is queued and links historical CI #571. I updated the existing coordination comment with exact-head CI #627 and asked StoryBuilder to refresh the row while keeping the destination Partial: live SC2 protocol/perspective/replay/cleanup, browser/device acceptance, and Pages publication are still open. See [StoryBuilder #21](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7472135121).
 
 Update this handoff whenever implementation or proof status changes. The README and architecture document remain the implementation-facing sources; this brief translates their verified facts into a presentation plan.
