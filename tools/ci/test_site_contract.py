@@ -60,6 +60,8 @@ class SimulationControlDeckContractTests(unittest.TestCase):
             "docs/FIRST_LIVE_MATCH_RUNBOOK.md",
             "docs/PAUSE_POINT.md",
             "docs/STORYBUILDER_HANDOFF.md",
+            "docs/AUTHORING_PROPOSAL_CONTRACT.md",
+            "docs/UPSTREAM_AUTHORING_CONTRACT_INVENTORY.md",
         ):
             with self.subTest(href=href):
                 self.assertIn(href, self.html)
