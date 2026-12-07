@@ -56,7 +56,7 @@ The archive and executable were previously downloaded and verified. **The packag
 
 - The repository-owned [Simulation Control Deck](../site/index.html) is implemented with five stations: Topology, Lifecycle, Evidence, Workshop, and Archive. Its opening is silent, skippable/replayable, and reduced-motion aware.
 - The Pages workflow remains manual `workflow_dispatch`; CI validates the source contract but does not deploy it.
-- StoryBuilder's roster and Archive already identify ServerSC2 as the Match Operations Deck / Simulation Control Deck. The roster's readiness cell is stale: it still says exact-head validation is queued and links historical CI #571. The current source head and green CI #619 have been reported in [StoryBuilder #21 coordination](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7472135121).
+- StoryBuilder's roster and Archive already identify ServerSC2 as the Match Operations Deck / Simulation Control Deck. The roster's readiness cell is stale: it still says exact-head validation is queued and links historical CI #571. The current source head and exact-head CI #627 have been reported in the updated [StoryBuilder #21 coordination comment](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7472135121).
 - StoryBuilder owns shared narrative continuity and destination wayfinding. ServerSC2 owns the scene's technical truth, source, and evidence. Keep the destination marked Partial until live SC2, browser/device acceptance, and publication are independently verified.
 
 ## Next implementation gates
