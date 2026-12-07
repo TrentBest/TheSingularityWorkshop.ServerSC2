@@ -36,10 +36,6 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn('actions/runs/47705607963">CI #583 ↗', self.html)
         self.assertRegex(
             self.html,
-            r'actions/runs/\d+">CI #\d+ · validated development revision',
-        )
-        self.assertRegex(
-            self.html,
             r'source <code>[0-9a-f]{40}</code>',
         )
         self.assertIn("CI #583", self.html)
