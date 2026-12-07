@@ -112,7 +112,9 @@ Thousands of matches may be possible across a sufficiently large fleet and over 
 
 ## Current readiness
 
-The existing probe already has an opt-in process bootstrap and passes `-displayMode 0`, but does not yet prove true render suppression, continuous time-series collection, live observer-authoritative match completion, or replay validation on a real SC2 installation. The production runtime is still the legacy two-player implementation. Therefore, this document defines the target experiment architecture; it does not claim that batch bot matches are currently runnable.
+**Batch bot matches are not yet live-runnable end to end.** The production C# runtime now contains a synthetic-process-tested observer-assisted 1v1 candidate: two participant SC2 clients and two runners, a third observer SC2 client, and a separately pinned observer worker. Host-owned WebSocket relays capture server-issued JoinGame player IDs; Participant B is not launched until Participant A's identity is bound. The observer worker starts after both identities are known, currently targets Participant A's server-observed player ID, waits for Ended, captures terminal results, saves replay bytes, and requests ReplayInfo. ServerSC2 validates the capture against the immutable assignment and independently verifies the persisted replay bytes before allowing Completed.
+
+This is synthetic process/contract evidence, not a live SC2 match. The pinned Windows three-client handshake, exact PortSet behavior, observer perspective and information isolation, terminal/replay behavior on a real match, and process-tree cleanup remain unproven. The probe's `-displayMode 0` argument is not proof of true render suppression. Its bounded `--progression-steps` diagnostic advances a participant-versus-Computer probe and records observer samples, but it does not launch SingularityBot or issue bot strategy actions. Therefore, the full batch experiment matrix, bot opener telemetry, paired analysis, and bounded batch worker pool are not yet implemented or validated.
 
 
 ### Probe audit: current measurement boundary
@@ -143,7 +145,9 @@ The SC2 protocol's single-step mode advances only when players issue Step reques
 
 This is still a fake-transport-tested diagnostic until run against the pinned local SC2 installation and map. A passing CI test proves request construction, exchange ordering, boundedness, evidence persistence, and the monotonicity gate—not that a real SC2 binary accepts the topology or progresses successfully. The next live proof must retain the exact SC2 build, map digest, command lines, and progression manifest.
 
-## Production runtime integration audit (2026-11-28)
+## Historical production runtime integration audit (2026-11-28; superseded)
+
+> This section preserves the earlier implementation checkpoint. Its statements that the production runtime did not launch an observer, did not produce C# match evidence, and could not complete a match describe the pre-integration state. The current synthetic-process-tested candidate is summarized in [Current readiness](#current-readiness) and [SimulationServer architecture](SIMULATION_SERVER.md).
 
 A follow-up source audit compared the existing process-plan/evidence contracts with the concrete ServerApp host factory and process runtime. The contracts are further along than the production wiring:
 
@@ -207,7 +211,9 @@ SingularityBot's Windows setup contract supplies the environment discovery start
 This bootstrap path is not yet the production C# host, does not launch the SingularityBot runner processes, and does not yet drive the match to terminal state or invoke the replay capture helper. It must not be counted as a completed match or batch worker.
 
 
-### Host-side replay artifact verification primitive (2026-11-30)
+### Historical host-side replay artifact verification primitive (2026-11-30; superseded)
+
+> The verifier and fail-closed contract checks described below remain part of the current implementation. The dated statement that the production runtime did not consume the evidence-root overload is historical; the current runtime now validates persisted replay bytes as part of its observer-assisted candidate path.
 
 The C# adapter now has a standalone `Sc2ReplayArtifactVerifier` that independently reopens replay bytes from a configured evidence root rather than treating the producer's `VerifiedSha256` field as proof. It requires a relative artifact location, rejects rooted paths and traversal outside the root, rejects reparse points in the resolved path, enforces the configured maximum byte count, compares actual and declared sizes, and computes SHA-256 over the opened file bytes. Its result returns the actual digest and size with stable diagnostics.
 
@@ -215,9 +221,9 @@ Contract checks cover exact-byte success (including a deliberately untrusted `Ve
 
 The evidence-root overload of `Sc2MatchEvidenceValidator.Validate` now invokes this verifier and folds its diagnostics into the validator-created result. The legacy metadata-only overload is retained for diagnostics but adds `evidence.replay.bytes-not-verified` whenever replay evidence is present, so it cannot create a passing completion result. Contract coverage also proves that same-size byte tampering is rejected by the evidence validator and cannot transition the completion gate to `Completed`.
 
-This is now **gate-integrated validation logic, but not yet a production evidence-store lifecycle**: the current runtime does not call the evidence-root overload, no host-owned evidence directory lifecycle is wired, and the observer worker still does not construct the C# evidence envelope. The production completion gate therefore remains closed. Exact integration head `68fa82cbbf03ca35821f2c8cda00f6a0394c2358` passed [CI run #318](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/46330697162), including 35/35 contract checks. CI remains deterministic contract evidence, not a live SC2 replay test.
+At the time of this 2026-11-30 checkpoint, this was **gate-integrated validation logic but not yet a production evidence-store lifecycle**: the runtime did not call the evidence-root overload and the observer worker did not construct the C# evidence envelope. Those gaps have since been addressed in the current synthetic-process-tested candidate described above. Exact historical integration head `68fa82cbbf03ca35821f2c8cda00f6a0394c2358` passed [CI run #318](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/46330697162), including 35/35 contract checks. CI remains deterministic contract evidence, not a live SC2 replay test.
 
-## Host-owned evidence workspace primitive
+## Historical host-owned evidence workspace primitive (pre-observer integration)
 
 The ServerApp adapter now has a host-side `Sc2EvidenceWorkspace` primitive. It creates a fresh, opaque per-session directory beneath a trusted evidence-store root, rejects a reparse-point store/workspace directory, and writes an ownership marker using create-new semantics. Match and session identifiers are retained as in-memory identity fields and are never used as path segments.
 
@@ -225,22 +231,22 @@ The workspace intentionally does not delete evidence during session shutdown. Re
 
 The production `Sc2ProcessSessionRuntime` now requires an explicit trusted `EvidenceStoreRoot` in its runtime options. After immutable runner artifacts pass admission—and before any SC2 or runner process is started—the runtime creates a fresh workspace and stores it on the internal session record. Duplicate active session IDs are rejected before workspace allocation. Startup failure and normal stop do not recursively delete the workspace. The filesystem root is host configuration, not match-request data; the generic ServerApp session contract is unchanged. After both runners report `SC2_JOINED`, the runtime now retains each acknowledged SC2 player ID against the exact participant assignment, including its UTC acknowledgement timestamp. The future observer target is derived exclusively from the participant designated as game creator; readiness fails if that participant has no acknowledged player identity. This correlation is kept on the private session record and is never sourced from runner result markers or caller-supplied observer IDs. It is the assignment-binding prerequisite for observer supervision, not observer integration itself.
 
-**This is production workspace-lifecycle integration, not yet production match-evidence integration.** The runtime does not yet launch an observer, pass the workspace to a capture worker, or construct assignment-bound `Sc2MatchEvidence`. The observer capture helper remains an isolated, fake-transport-tested diagnostic path. The completion gate remains fail-closed until the production supervisor consumes validated observer evidence and independently rehashes the replay beneath this host-owned root.
+At the time of this historical snapshot, this was **production workspace-lifecycle integration, not yet production match-evidence integration**. The runtime had not yet launched an observer or constructed assignment-bound `Sc2MatchEvidence`. The current runtime has since added the observer process/worker and assignment-bound evidence validation; the standalone Python capture helper remains a separate diagnostic path and is not the production C# worker.
 
 
 
-### Observer-hosted port reservation boundary
+### Historical observer-hosted port reservation boundary (pre-observer integration)
 
-The production runtime's current launch path still starts only the two participant SC2 clients; it does **not** yet launch the independent observer. Its admission validation now nevertheless reserves the complete target 1v1 multiplayer footprint: one shared port plus two ports for each of the two participant clients and the observer (seven ports total). It also rejects participant listener ports that overlap this block. This keeps runtime validation aligned with `Sc2MatchProcessPlan` and `Sc2ServerProfile`; it is reservation consistency, not evidence that the three-client topology is live-integrated.
+At the time of this historical note, the production launch path still started only the two participant clients while reserving the proposed seven-port footprint. The runtime has since added the third observer client and worker. The seven-port allocation remains a candidate reservation only: exact live PortSet semantics are still unproven, and process-local leases are not OS socket reservations.
 
 
-## Runner launch-mode admission
+## Historical runner launch-mode admission (pre-observer integration)
 
 The production host must pass SingularityBot Runner's explicit `--ladder` switch alongside `--GamePort`, `--StartPort`, and `--OpponentId`. Runner intentionally defaults to local mode and does not infer ladder mode from connection arguments; omitting the switch makes a hosted process reject those arguments rather than join the assigned match. The host now supplies the explicit opt-in. This corrects runner launch admission only: it does not add an observer process, prove the three-client PortSet topology, or enable match completion.
 
 
-### Independent observer listener-port lease
+### Historical independent observer listener-port lease (pre-observer integration)
 
 The SC2 port lease now allocates a distinct listener port for the neutral observer in addition to one listener per participant. Listener slots are sized for the profile's maximum participant count plus one observer, so smaller matches do not cause the next concurrent match to reuse a reserved listener. The SC2-specific `Sc2SessionLaunchRequest` carries the observer listener explicitly, and the observer process plan requires it to be valid, distinct from participant listeners, and outside the shared multiplayer PortSet block. The generic ServerApp match assignment remains unchanged.
 
-This closes a port-allocation ambiguity only. The production runtime still does not launch or join the observer, and no terminal/replay evidence is produced by this change. Process-local leases also do not reserve operating-system sockets; live port availability and the exact SC2 PortSet topology still require runtime checks and a pinned live-SC2 test.
+At the time of this historical note, the observer listener was only reserved, not launched. The current candidate launches the independent observer client and worker and validates assignment-bound terminal/replay evidence synthetically. Process-local leases still do not reserve operating-system sockets; live port availability and exact SC2 PortSet semantics still require a pinned SC2 test.
