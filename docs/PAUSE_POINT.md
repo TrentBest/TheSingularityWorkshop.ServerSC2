@@ -1,10 +1,11 @@
 # ServerSC2 Pause Point
 
-## Current state — 2026-12-06
+## Current state — 2026-12-07
 
 - Active implementation branch: `development`; the only repository branches are `development` and `master`.
-- Current development head: `5a8adeb13a92c77970b9ed9d1e9c969f47960ae4`.
-- Exact-head CI [#583](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705607963) passed, including the Simulation Control Deck site-contract check. This is build, synthetic contract, and static-site source validation—not a live SC2 run, browser/device acceptance, or deployment.
+- Current development head at this checkpoint: `5d6472a5963c36b709866f0c03b23209e23408a7`.
+- Exact-head CI [#592](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47751885251) passed, including the Simulation Control Deck site-contract check. This is build, synthetic contract, and static-site source validation—not a live SC2 run, browser/device acceptance, or deployment.
+- The upstream authoring inventory was refreshed against SingularityBot `development` head `003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb`; the full schema-driven hosted authoring gate remains blocked by missing upstream contracts, not by a missing ServerSC2 shadow model.
 - The production C# supervisor implements a synthetic-process-tested 1v1 candidate: two participant SC2 clients, two participant runners, a third observer SC2 client, and a separate host-pinned observer worker.
 - A host-owned loopback WebSocket relay sends CreateGame on Participant A's SC2 connection, validates the response, then forwards that participant runner's JoinGame traffic on the same connection. The relay captures the SC2 server's JoinGame player ID. Participant B is not launched until Participant A's server-acknowledged identity is bound.
 - Both participant runners connect through separate host-owned loopback WebSocket proxies. The supervisor binds server-returned player IDs to immutable participant assignments with `HostObservedProtocol` provenance. Runner `SC2_JOINED` and `SC2_RESULT` stdout markers are diagnostics only; synthetic runners deliberately spoof identity to prove they are not trusted.
@@ -27,7 +28,7 @@
 - Fail-closed behavior and synthetic process supervision/cleanup contracts.
 - Simulation Control Deck source and static contract checks.
 
-Latest exact-head evidence: [CI #583](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705607963) on `5a8adeb13a92c77970b9ed9d1e9c969f47960ae4`. The provenance-aware site contract also passed in [CI #576](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705146683). [CI #571](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47693758876) is retained as the historical exact-source validation for the earlier revision linked in the site's Evidence station; it is not the latest repository head.
+Latest completed exact-head evidence before this checkpoint's documentation refresh: [CI #592](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47751885251) on `5d6472a5963c36b709866f0c03b23209e23408a7`. The provenance-aware site contract also passed in [CI #576](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705146683); [CI #583](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705607963) and [CI #571](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47693758876) are retained as historical exact-head validations.
 
 ### Not yet live-proven
 
@@ -54,7 +55,7 @@ The archive and executable were previously downloaded and verified. **The packag
 
 - The repository-owned [Simulation Control Deck](../site/index.html) is implemented with five stations: Topology, Lifecycle, Evidence, Workshop, and Archive. Its opening is silent, skippable/replayable, and reduced-motion aware.
 - The Pages workflow remains manual `workflow_dispatch`; CI validates the source contract but does not deploy it.
-- StoryBuilder's roster and Archive already identify ServerSC2 as the Match Operations Deck / Simulation Control Deck. The roster's readiness cell is stale: it still says exact-head validation is queued and links historical CI #571. The current source head and green CI #583 have been reported in [StoryBuilder #21 coordination](https://github.com/TrentBest/StoryBuilder/issues/21).
+- StoryBuilder's roster and Archive already identify ServerSC2 as the Match Operations Deck / Simulation Control Deck. The roster's readiness cell is stale: it still says exact-head validation is queued and links historical CI #571. The current source head and green CI #592 have been reported in [StoryBuilder #21 coordination](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7472135121).
 - StoryBuilder owns shared narrative continuity and destination wayfinding. ServerSC2 owns the scene's technical truth, source, and evidence. Keep the destination marked Partial until live SC2, browser/device acceptance, and publication are independently verified.
 
 ## Next implementation gates
