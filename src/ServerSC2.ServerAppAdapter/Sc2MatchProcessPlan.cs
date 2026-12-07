@@ -19,8 +19,9 @@ public sealed record Sc2ClientProcessPlan(
     bool HasCreateGameAuthority);
 
 /// <summary>
-/// A validated, data-driven process topology for one match. This is a launch plan only:
-/// it does not claim that the SC2 observer/client port topology has been proven live.
+/// A validated, data-driven process topology for one match. The 64-participant
+/// ceiling is a defensive planning bound only; this plan does not establish SC2
+/// participant limits, runner compatibility, or live observer/client port behavior.
 /// </summary>
 public sealed record Sc2MatchProcessPlan(
     string MatchId,
