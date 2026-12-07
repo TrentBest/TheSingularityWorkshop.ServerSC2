@@ -3,8 +3,8 @@
 ## Current state — 2026-12-07
 
 - Active implementation branch: `development`; the only repository branches are `development` and `master`.
-- Current development head at this checkpoint: `3eff7443c6d1d8ac60a993f8a4582e6c9c970677`.
-- Exact-head CI [#604](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47752991553) passed, including the Simulation Control Deck site-contract check. This is build, synthetic contract, and static-site source validation—not a live SC2 run, browser/device acceptance, or deployment.
+- Current development head at this checkpoint: `eb9f87e0e6372eca2f7db78607c85cb6a0a634e8`.
+- Exact-head CI [#611](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47753504705) passed, including the Simulation Control Deck site-contract check. This is build, synthetic contract, and static-site source validation—not a live SC2 run, browser/device acceptance, or deployment.
 - The upstream authoring inventory was refreshed against SingularityBot `development` head `003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb`; the full schema-driven hosted authoring gate remains blocked by missing upstream contracts, not by a missing ServerSC2 shadow model.
 - Batch-experiment and first-race-ladder documentation were reconciled with the current synthetic observer-assisted runtime; dated pre-integration notes are explicitly marked historical.
 - The production C# supervisor implements a synthetic-process-tested 1v1 candidate: two participant SC2 clients, two participant runners, a third observer SC2 client, and a separate host-pinned observer worker.
@@ -29,7 +29,7 @@
 - Fail-closed behavior and synthetic process supervision/cleanup contracts.
 - Simulation Control Deck source and static contract checks.
 
-Latest completed exact-head evidence before this checkpoint's documentation refresh: [CI #604](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47752991553) on `3eff7443c6d1d8ac60a993f8a4582e6c9c970677`. The provenance-aware site contract also passed in [CI #576](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705146683); [CI #592](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47751885251), [CI #583](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705607963), and [CI #571](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47693758876) are retained as historical exact-head validations.
+Latest completed exact-head evidence before this checkpoint's documentation refresh: [CI #611](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47753504705) on `eb9f87e0e6372eca2f7db78607c85cb6a0a634e8`. The provenance-aware site contract also passed in [CI #576](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705146683); [CI #592](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47751885251), [CI #583](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47705607963), and [CI #571](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/47693758876) are retained as historical exact-head validations.
 
 ### Not yet live-proven
 
