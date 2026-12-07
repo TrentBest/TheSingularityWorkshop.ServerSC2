@@ -25,7 +25,7 @@ var checks = new (string Name, Action Run)[]
     ("trusted host factory binds the immutable package store resolver", HostFactoryBindsPackageStore),
     ("trusted host factory rejects unsupported topology and map mismatch", HostFactoryRejectsUnsupportedConfiguration),
     ("observer process plan isolates CreateGame authority", ObserverPlanIsolatesCreateGame),
-    ("observer process plan scales to arbitrary participant counts", ObserverPlanScales),
+    ("observer process plan constructs bounded topologies without claiming SC2 capacity", ObserverPlanScales),
     ("observer process plan rejects invalid build and port boundaries", ObserverPlanRejectsInvalidBoundaries),
     ("observer process plan requires pinned runtime metadata", ObserverPlanRequiresRuntimeMetadata),
     ("observer process plan snapshots caller-owned participant collections", ObserverPlanSnapshotsParticipants),
@@ -232,7 +232,7 @@ static void ObserverPlanIsolatesCreateGame()
         "Expected exactly one CreateGame authority.");
     var observer = plan.Sc2Clients.Single(client => client.Role == Sc2ProcessRole.Observer);
     Assert(observer.ParticipantId is null && observer.GamePort == 5900 && !observer.HasCreateGameAuthority,
-        "Observer must have its own listener, remain neutral, and not own CreateGame authority.");
+        "Observer must have its own listener, remain a distinct non-participant, and not own CreateGame authority.");
     var participants = plan.Sc2Clients.Where(client => client.Role == Sc2ProcessRole.Participant).ToArray();
     Assert(participants[0].HasCreateGameAuthority &&
         participants.Skip(1).All(client => !client.HasCreateGameAuthority),
@@ -254,7 +254,7 @@ static void ObserverPlanScales()
 
     var maximumPlan = Sc2MatchProcessPlan.Create(ObserverLaunchRequest(64));
     Assert(maximumPlan.Sc2Clients.Count == 65 && maximumPlan.BotRunners.Count == 64,
-        "The maximum supported participant count did not produce one observer plus 64 player clients.");
+        "The defensive topology-planning ceiling did not produce one observer plus 64 player clients.");
     AssertThrows(() => Sc2MatchProcessPlan.Create(ObserverLaunchRequest(65)), "between 2 and 64");
 
     var invalid = ObserverLaunchRequest(2);
