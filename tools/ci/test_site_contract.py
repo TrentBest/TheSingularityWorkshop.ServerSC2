@@ -32,6 +32,8 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn("Not verified", self.html)
         self.assertIn("Simulation Control Deck site-contract test", self.html)
         self.assertIn("Port leases are process-local coordination", self.html)
+        self.assertIn('actions/runs/47693758876">CI #571 ↗', self.html)
+        self.assertIn('actions/runs/47705607963">CI #583 ↗', self.html)
         self.assertRegex(
             self.html,
             r'actions/runs/\d+">CI #\d+ · validated development revision',
