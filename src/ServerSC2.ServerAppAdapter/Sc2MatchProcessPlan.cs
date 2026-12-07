@@ -1,6 +1,6 @@
 namespace ServerSC2.ServerAppAdapter;
 
-/// <summary>SC2 process roles in the neutral-observer match topology.</summary>
+/// <summary>SC2 process roles in the independent-observer match topology.</summary>
 public enum Sc2ProcessRole
 {
     Observer,
