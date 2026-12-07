@@ -13,9 +13,9 @@ public sealed record Sc2ServerProfile(
     int MaximumConcurrentMatches,
     int MaximumParticipantsPerMatch = 2)
 {
-    // The target topology has one neutral observer SC2 client plus one SC2 client
+    // The target topology has one independent observer SC2 client plus one SC2 client
     // per entrant. The coordinator footprint is one shared port plus two ports per
-    // SC2 client. This is reservation planning only, not live topology proof.
+    // SC2 client. This is reservation planning only, not live topology proof; the 64-participant ceiling is a defensive planning bound, not a claim that SC2 or the production supervisor supports that many players.
     public int Sc2ClientCountPerMatch => checked(MaximumParticipantsPerMatch + 1);
     public int MultiplayerPortCount => checked(2 * Sc2ClientCountPerMatch + 1);
     public int MultiplayerPortStride => checked(MultiplayerPortCount + 1);
