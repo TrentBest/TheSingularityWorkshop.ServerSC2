@@ -36,6 +36,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn('actions/runs/47705607963">CI #583 ↗', self.html)
         self.assertIn('actions/runs/47751885251">CI #592 ↗', self.html)
         self.assertIn('actions/runs/47752991553">CI #604 ↗', self.html)
+        self.assertIn('actions/runs/47753504705">CI #611 ↗', self.html)
         self.assertRegex(
             self.html,
             r'source <code>[0-9a-f]{40}</code>',
@@ -44,6 +45,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn("5a8adeb13a92c77970b9ed9d1e9c969f47960ae4", self.html)
         self.assertIn("5d6472a5963c36b709866f0c03b23209e23408a7", self.html)
         self.assertIn("3eff7443c6d1d8ac60a993f8a4582e6c9c970677", self.html)
+        self.assertIn("eb9f87e0e6372eca2f7db78607c85cb6a0a634e8", self.html)
         self.assertIn("Latest completed exact-head validation before this Evidence-station refresh", self.html)
         self.assertIn("Schema-driven authoring", self.html)
         self.assertIn("canonical MatchDefinition", self.html)
