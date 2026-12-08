@@ -100,6 +100,6 @@ Do not use:
 - [Pause point](PAUSE_POINT.md)
 - [StoryBuilder](https://github.com/TrentBest/StoryBuilder)
 
-StoryBuilder's destination roster has been given a fresh owner-side checkpoint: exact-head CI #630 is green on `ac23733a9875bf8a750b3fbdeafcdba32878ee0e`, and StoryBuilder has been asked to refresh the evidence pointer while retaining Partial readiness. The handoff update and site-link refresh are newer commits and await their own exact-head CI result. Live SC2 protocol/perspective/replay/cleanup, browser/device acceptance, observer package registration approval, and Pages publication remain open. See [StoryBuilder #21](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7502264228).
+StoryBuilder's destination roster has been given a fresh owner-side checkpoint: exact-head CI #633 is green on `87ed75185e062e8fbc9cdec89ccb8af20463cb53`. The [latest coordination comment](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7507511216) asks StoryBuilder to refresh the evidence pointer while retaining Partial readiness. This handoff/site evidence refresh is a new source change and must receive its own exact-head CI result. Live SC2 protocol/perspective/replay/cleanup, browser/device acceptance, observer package registration approval, and Pages publication remain open.
 
 Update this handoff whenever implementation or proof status changes. The README and architecture document remain the implementation-facing sources; this brief translates their verified facts into a presentation plan.
