@@ -29,6 +29,7 @@ var checks = new (string Name, Action Run)[]
     ("observer process plan constructs bounded topologies without claiming SC2 capacity", ObserverPlanScales),
     ("observer process plan rejects invalid build and port boundaries", ObserverPlanRejectsInvalidBoundaries),
     ("observer process plan reserves the exact SC2 PortSet range", ObserverPlanReservesExactPortSetRange),
+    ("production runtime enforces the same SC2 PortSet range", RuntimeEnforcesExactPortSetRange),
     ("observer process plan requires pinned runtime metadata", ObserverPlanRequiresRuntimeMetadata),
     ("observer process plan snapshots caller-owned participant collections", ObserverPlanSnapshotsParticipants),
     ("observer process plan enumerates caller-owned participant collection once", ObserverPlanEnumeratesParticipantsOnce),
@@ -356,6 +357,55 @@ static void ObserverPlanReservesExactPortSetRange()
     // base therefore leaves the seventh port exactly at 65535.
     _ = Sc2MatchProcessPlan.Create(valid with { StartPort = 65528 });
     AssertThrows(() => Sc2MatchProcessPlan.Create(valid with { StartPort = 65529 }), "cannot reserve");
+}
+
+static void RuntimeEnforcesExactPortSetRange()
+{
+    var storeRoot = Path.Combine(Path.GetTempPath(), "server-sc2-port-store-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(storeRoot);
+    var runtime = new Sc2ProcessSessionRuntime(
+        ValidRuntimeOptions(),
+        new FileSystemSc2BotRunnerResolver(storeRoot));
+    try
+    {
+        var valid = ObserverLaunchRequest(2);
+        var participantAtFinalPort = valid with
+        {
+            Participants = Array.AsReadOnly(valid.Participants.Select((participant, index) =>
+                index == 0 ? participant with { GamePort = valid.StartPort + 7 } : participant).ToArray())
+        };
+        AssertThrows(() => runtime.StartAsync(participantAtFinalPort).AsTask().GetAwaiter().GetResult(),
+            "cannot overlap");
+
+        var observerAtFinalPort = valid with { ObserverGamePort = valid.StartPort + 7 };
+        AssertThrows(() => runtime.StartAsync(observerAtFinalPort).AsTask().GetAwaiter().GetResult(),
+            "cannot overlap");
+
+        AssertThrows(() => runtime.StartAsync(valid with { StartPort = 65529 }).AsTask().GetAwaiter().GetResult(),
+            "cannot reserve");
+
+        // The base is not occupied. A listener may use it; the subsequent local
+        // executable preflight should be the first failure, not the PortSet guard.
+        var listenerAtBase = valid with
+        {
+            Participants = Array.AsReadOnly(valid.Participants.Select((participant, index) =>
+                index == 0 ? participant with { GamePort = valid.StartPort } : participant).ToArray())
+        };
+        try
+        {
+            runtime.StartAsync(listenerAtBase).AsTask().GetAwaiter().GetResult();
+            throw new InvalidOperationException("Expected the missing local SC2 executable to stop this preflight.");
+        }
+        catch (FileNotFoundException exception) when (
+            exception.Message.Contains("configured StarCraft II executable was not found", StringComparison.Ordinal))
+        {
+        }
+    }
+    finally
+    {
+        runtime.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        Directory.Delete(storeRoot, recursive: true);
+    }
 }
 
 static void ObserverPlanRequiresRuntimeMetadata()

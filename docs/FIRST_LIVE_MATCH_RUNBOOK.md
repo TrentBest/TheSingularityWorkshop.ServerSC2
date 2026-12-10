@@ -93,6 +93,8 @@ The first production run must use the actual ServerSC2 production supervisor and
 
 The existing SingularityBot `RunLadder` attachment contract uses `GamePort` and `StartPort`; its current JoinGame layout is `shared_port = startPort + 1`, server PortSet `(startPort + 2, startPort + 3)`, and one client PortSet `(startPort + 4, startPort + 5)`. This is source-inspected runner behavior, **not proof** that the observer-plus-two-player topology or its PortSet payload is accepted by SC2. Record and validate the actual payloads; do not extrapolate extra PortSets from arithmetic alone.
 
+For reservation arithmetic, `StartPort` is a base/anchor, not an occupied port. The current 1v1-plus-observer candidate reserves the seven-port span `StartPort + 1` through `StartPort + 7`, inclusive; its final legal base is therefore 65528. This is a host allocation invariant, **not** proof that SC2 accepts a particular observer/player PortSet payload. Process-plan and runtime validation must use the same inclusive occupied range, and every actual JoinGame payload must still be recorded from the live run.
+
 ## Acceptance gates
 
 A production run is **PASS** only when all are true:

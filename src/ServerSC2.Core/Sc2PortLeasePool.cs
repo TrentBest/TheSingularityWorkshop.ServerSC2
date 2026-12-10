@@ -28,6 +28,7 @@ public sealed class Sc2PortLease : IDisposable
     public IReadOnlyList<int> ParticipantGamePorts { get; }
     /// <summary>Independently leased listener port for the neutral observer client.</summary>
     public int ObserverGamePort { get; }
+    /// <summary>Base/anchor value; occupied multiplayer ports are StartPort+1 through StartPort+MultiplayerPortCount.</summary>
     public int StartPort { get; }
     public int MultiplayerPortCount { get; }
 

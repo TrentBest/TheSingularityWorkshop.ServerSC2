@@ -17,7 +17,11 @@ public sealed record Sc2ServerProfile(
     // per entrant. The coordinator footprint is one shared port plus two ports per
     // SC2 client. This is reservation planning only, not live topology proof; the 64-participant ceiling is a defensive planning bound, not a claim that SC2 or the production supervisor supports that many players.
     public int Sc2ClientCountPerMatch => checked(MaximumParticipantsPerMatch + 1);
+
+    /// <summary>Occupied multiplayer ports per match; the StartPort base itself is not occupied.</summary>
     public int MultiplayerPortCount => checked(2 * Sc2ClientCountPerMatch + 1);
+
+    /// <summary>Base-to-base stride: one anchor plus the occupied multiplayer port count.</summary>
     public int MultiplayerPortStride => checked(MultiplayerPortCount + 1);
 
     public IReadOnlyList<string> Validate()
