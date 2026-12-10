@@ -7,7 +7,7 @@ The browser-preview workflow validates the repository-owned `site/` experience i
 - HTTP 200 and the expected Simulation Control Deck title.
 - All five instrument stations and their matching panels.
 - The arrival sequence's Skip and Enter controls, plus a persistent Replay control outside the dismissible overlay; no autoplay audio.
-- Station selection and keyboard ArrowRight navigation.
+- Station selection, tab/panel ARIA linkage, roving tab stops, and ArrowRight/ArrowLeft/Home/End navigation with visible keyboard focus.
 - Direct entry when the browser requests reduced motion.
 - No horizontal overflow at a 390px mobile viewport.
 - No page-level JavaScript exceptions.

@@ -22,6 +22,13 @@ try {
   assert.equal(await page.title(), "ServerSC2 // Simulation Control Deck");
   assert.equal(await page.locator("[data-tab]").count(), 5, "All five stations must be present.");
   assert.equal(await page.locator(".view").count(), 5, "All five station panels must be present.");
+  for (const station of stations) {
+    const tab = page.locator(`[data-tab="${station}"]`);
+    const panel = page.locator(`#view-${station}`);
+    assert.equal(await tab.getAttribute("aria-controls"), `view-${station}`);
+    assert.equal(await panel.getAttribute("aria-labelledby"), `tab-${station}`);
+    assert.equal(await panel.getAttribute("tabindex"), "0");
+  }
   assert.equal(await page.locator("#view-topology").evaluate(el => el.classList.contains("active")), true);
   assert.equal(await page.locator("audio[autoplay]").count(), 0, "The arrival must never autoplay audio.");
 
@@ -59,6 +66,14 @@ try {
     "ArrowRight must move focus to the next station.");
   assert.equal(await lifecycleTab.getAttribute("aria-selected"), "true",
     "ArrowRight must select the next station.");
+  assert.equal(await lifecycleTab.getAttribute("tabindex"), "0", "The selected tab must be the only tab stop.");
+  const archiveTab = page.locator('[data-tab="archive"]');
+  await lifecycleTab.press("End");
+  assert.equal(await archiveTab.evaluate(el => document.activeElement === el), true,
+    "End must move focus to the final station.");
+  await archiveTab.press("Home");
+  assert.equal(await topologyTab.evaluate(el => document.activeElement === el), true,
+    "Home must move focus to the first station.");
 
   const mobile = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -97,7 +112,7 @@ try {
     title: await page.title(),
     stations,
     arrival: ["skip", "replay", "enter"],
-    keyboardNavigation: "ArrowRight",
+    keyboardNavigation: ["ArrowRight", "End", "Home"],
     reducedMotion: "direct-entry",
     mobileViewport: dimensions,
     pageErrors,

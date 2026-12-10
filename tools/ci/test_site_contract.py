@@ -72,6 +72,15 @@ class SimulationControlDeckContractTests(unittest.TestCase):
             with self.subTest(href=href):
                 self.assertIn(href, self.html)
 
+    def test_tabs_and_panels_have_explicit_aria_relationships(self):
+        for station in ("topology", "lifecycle", "evidence", "workshop", "archive"):
+            self.assertIn(f'id="tab-{station}"', self.html)
+            self.assertIn(f'aria-controls="view-{station}"', self.html)
+            self.assertIn(
+                f'id="view-{station}" role="tabpanel" aria-labelledby="tab-{station}" tabindex="0"',
+                self.html,
+            )
+
     def test_replay_control_is_outside_the_arrival_overlay(self):
         intro_start = self.html.index('<div class="intro" id="intro"')
         replay_button = self.html.index('<button class="action replay-control" id="replay"', intro_start)
