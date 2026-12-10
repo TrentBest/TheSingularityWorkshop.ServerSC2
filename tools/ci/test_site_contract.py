@@ -72,6 +72,11 @@ class SimulationControlDeckContractTests(unittest.TestCase):
             with self.subTest(href=href):
                 self.assertIn(href, self.html)
 
+    def test_replay_control_is_outside_the_arrival_overlay(self):
+        intro_start = self.html.index('<div class="intro" id="intro"')
+        replay_button = self.html.index('<button class="action replay-control" id="replay"', intro_start)
+        self.assertNotIn('id="replay"', self.html[intro_start:replay_button])
+
     def test_pages_publication_remains_manual_only(self):
         self.assertRegex(self.pages_workflow, r"(?m)^on:\s*\n\s+workflow_dispatch:\s*$")
         self.assertNotRegex(self.pages_workflow, r"(?m)^\s+(push|pull_request):")
