@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site" / "index.html"
 PAGES_WORKFLOW = ROOT / ".github" / "workflows" / "pages.yml"
+PREVIEW_WORKFLOW = ROOT / ".github" / "workflows" / "pages-preview.yml"
 
 
 class SimulationControlDeckContractTests(unittest.TestCase):
@@ -13,6 +14,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.html = SITE.read_text(encoding="utf-8")
         cls.pages_workflow = PAGES_WORKFLOW.read_text(encoding="utf-8")
+        cls.preview_workflow = PREVIEW_WORKFLOW.read_text(encoding="utf-8")
 
     def test_all_five_instrument_stations_have_tabs_and_panels(self):
         for station in ("topology", "lifecycle", "evidence", "workshop", "archive"):
@@ -73,6 +75,12 @@ class SimulationControlDeckContractTests(unittest.TestCase):
     def test_pages_publication_remains_manual_only(self):
         self.assertRegex(self.pages_workflow, r"(?m)^on:\s*\n\s+workflow_dispatch:\s*$")
         self.assertNotRegex(self.pages_workflow, r"(?m)^\s+(push|pull_request):")
+
+    def test_browser_preview_is_artifact_only(self):
+        self.assertIn("actions/upload-artifact@v4", self.preview_workflow)
+        self.assertNotIn("pages: write", self.preview_workflow)
+        self.assertNotIn("actions/deploy-pages", self.preview_workflow)
+        self.assertNotRegex(self.preview_workflow, r"(?m)^\s+environment:")
 
 
 if __name__ == "__main__":

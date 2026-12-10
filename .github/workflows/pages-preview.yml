@@ -1,0 +1,69 @@
+name: Simulation Control Deck browser preview
+
+# This workflow validates the visitor experience and uploads review screenshots.
+# It deliberately has no Pages permissions or deployment step.
+on:
+  push:
+    branches: [development]
+    paths:
+      - 'site/**'
+      - 'tools/pages-preview/**'
+      - 'tools/ci/test_site_contract.py'
+      - '.github/workflows/pages-preview.yml'
+  pull_request:
+    branches: [development]
+    paths:
+      - 'site/**'
+      - 'tools/pages-preview/**'
+      - 'tools/ci/test_site_contract.py'
+      - '.github/workflows/pages-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-sc2-pages-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Playwright
+        run: npm install --no-save --package-lock=false playwright@1.65.2
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start local static server
+        shell: bash
+        run: |
+          python -m http.server 4173 --directory site > /tmp/server-sc2-pages.log 2>&1 &
+          echo $! > /tmp/server-sc2-pages.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/server-sc2-pages.log
+          exit 1
+      - name: Run browser acceptance and capture screenshots
+        run: node tools/pages-preview/verify-site.mjs
+      - name: Upload browser review artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-sc2-simulation-control-deck-preview
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
