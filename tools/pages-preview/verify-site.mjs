@@ -26,14 +26,17 @@ try {
   assert.equal(await page.locator("audio[autoplay]").count(), 0, "The arrival must never autoplay audio.");
 
   await page.locator("#skip").click();
+  await page.locator("#intro").waitFor({ state: "hidden" });
   assert.equal(await page.locator("#intro").evaluate(el => el.classList.contains("hidden")), true,
     "Skip must close the arrival overlay.");
   assert.equal(await page.locator("#replay").isVisible(), true, "Replay must become available after entry.");
 
   await page.locator("#replay").click();
+  await page.locator("#intro").waitFor({ state: "visible" });
   assert.equal(await page.locator("#intro").evaluate(el => el.classList.contains("hidden")), false,
     "Replay must reopen the arrival overlay.");
   await page.locator("#enter").click();
+  await page.locator("#intro").waitFor({ state: "hidden" });
   assert.equal(await page.locator("#intro").evaluate(el => el.classList.contains("hidden")), true,
     "Enter must close the arrival overlay.");
 
@@ -66,6 +69,7 @@ try {
   mobilePage.on("pageerror", error => pageErrors.push(error.message));
   await mobilePage.goto(baseUrl, { waitUntil: "networkidle" });
   await mobilePage.locator("#skip").click();
+  await mobilePage.locator("#intro").waitFor({ state: "hidden" });
   const dimensions = await mobilePage.evaluate(() => ({
     viewport: window.innerWidth,
     document: document.documentElement.scrollWidth,
@@ -81,6 +85,7 @@ try {
   const reducedPage = await reduced.newPage();
   reducedPage.on("pageerror", error => pageErrors.push(error.message));
   await reducedPage.goto(baseUrl, { waitUntil: "networkidle" });
+  await reducedPage.locator("#intro").waitFor({ state: "hidden" });
   assert.equal(await reducedPage.locator("#intro").evaluate(el => el.classList.contains("hidden")), true,
     "Reduced-motion preference must enter directly without the animated arrival.");
   assert.equal(await reducedPage.locator("#replay").isVisible(), true,
