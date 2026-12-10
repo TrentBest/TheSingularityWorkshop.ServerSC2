@@ -12,6 +12,7 @@ var checks = new (string Name, Action Run)[]
     ("host relay creates the private game, validates handshakes, and captures JoinGame identity", Sc2JoinGameWebSocketProxyContractChecks.Run),
     ("valid profile is accepted", ValidProfileIsAccepted),
     ("overlapping port ranges are rejected", OverlappingRangesAreRejected),
+    ("profile port overlap uses the actual SC2 PortSet range", ProfileUsesActualPortSetRange),
     ("insufficient port capacity is rejected", InsufficientCapacityIsRejected),
     ("leases allocate participant listeners and an observer-capable multiplayer block", LeasesAreDistinct),
     ("leases size participant ports and multiplayer blocks by format", VariableParticipantLease),
@@ -27,6 +28,7 @@ var checks = new (string Name, Action Run)[]
     ("observer process plan isolates CreateGame authority", ObserverPlanIsolatesCreateGame),
     ("observer process plan constructs bounded topologies without claiming SC2 capacity", ObserverPlanScales),
     ("observer process plan rejects invalid build and port boundaries", ObserverPlanRejectsInvalidBoundaries),
+    ("observer process plan reserves the exact SC2 PortSet range", ObserverPlanReservesExactPortSetRange),
     ("observer process plan requires pinned runtime metadata", ObserverPlanRequiresRuntimeMetadata),
     ("observer process plan snapshots caller-owned participant collections", ObserverPlanSnapshotsParticipants),
     ("observer process plan enumerates caller-owned participant collection once", ObserverPlanEnumeratesParticipantsOnce),
@@ -98,6 +100,27 @@ static void OverlappingRangesAreRejected()
 {
     var profile = ValidProfile() with { GamePortFirst = 6000, GamePortLast = 6018 };
     Assert(profile.Validate().Contains("profile.port-ranges.overlap"), "Expected overlap rejection.");
+}
+
+static void ProfileUsesActualPortSetRange()
+{
+    var basePort = ValidProfile() with
+    {
+        GamePortFirst = 6000,
+        GamePortLast = 6000,
+        MaximumConcurrentMatches = 1
+    };
+    Assert(!basePort.Validate().Contains("profile.port-ranges.overlap"),
+        "The unused StartPort base value was incorrectly treated as an occupied PortSet port.");
+
+    var finalPort = ValidProfile() with
+    {
+        GamePortFirst = 6007,
+        GamePortLast = 6007,
+        MaximumConcurrentMatches = 1
+    };
+    Assert(finalPort.Validate().Contains("profile.port-ranges.overlap"),
+        "The final occupied PortSet port was omitted from profile overlap validation.");
 }
 
 static void InsufficientCapacityIsRejected()
@@ -305,6 +328,34 @@ static void ObserverPlanRejectsInvalidBoundaries()
 
     var overflowingBlock = valid with { StartPort = 65530 };
     AssertThrows(() => Sc2MatchProcessPlan.Create(overflowingBlock), "cannot reserve");
+}
+
+static void ObserverPlanReservesExactPortSetRange()
+{
+    var valid = ObserverLaunchRequest(2);
+    var basePort = valid.StartPort;
+
+    var listenerAtBase = valid with
+    {
+        Participants = Array.AsReadOnly(valid.Participants.Select((participant, index) =>
+            index == 0 ? participant with { GamePort = basePort } : participant).ToArray())
+    };
+    _ = Sc2MatchProcessPlan.Create(listenerAtBase);
+
+    var participantAtFinalPort = valid with
+    {
+        Participants = Array.AsReadOnly(valid.Participants.Select((participant, index) =>
+            index == 0 ? participant with { GamePort = basePort + 7 } : participant).ToArray())
+    };
+    AssertThrows(() => Sc2MatchProcessPlan.Create(participantAtFinalPort), "cannot overlap");
+
+    var observerAtFinalPort = valid with { ObserverGamePort = basePort + 7 };
+    AssertThrows(() => Sc2MatchProcessPlan.Create(observerAtFinalPort), "outside the multiplayer port block");
+
+    // Seven occupied ports are StartPort+1 through StartPort+7. The final legal
+    // base therefore leaves the seventh port exactly at 65535.
+    _ = Sc2MatchProcessPlan.Create(valid with { StartPort = 65528 });
+    AssertThrows(() => Sc2MatchProcessPlan.Create(valid with { StartPort = 65529 }), "cannot reserve");
 }
 
 static void ObserverPlanRequiresRuntimeMetadata()

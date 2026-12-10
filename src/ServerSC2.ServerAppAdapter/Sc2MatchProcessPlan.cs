@@ -69,16 +69,19 @@ public sealed record Sc2MatchProcessPlan(
 
         // One observer plus N player clients each consume two ports, with one shared port.
         var multiplayerPortCount = (2 * (participants.Length + 1)) + 1;
-        if (request.StartPort < 1 || request.StartPort > 65535 - multiplayerPortCount + 1)
+        if (request.StartPort < 1 || request.StartPort > 65535 - multiplayerPortCount)
             throw new InvalidOperationException("The match-level StartPort cannot reserve the observer and participant multiplayer port block.");
 
-        var multiplayerPortLast = request.StartPort + multiplayerPortCount - 1;
-        if (participants.Any(p => p.GamePort >= request.StartPort && p.GamePort <= multiplayerPortLast))
+        // StartPort is the base/anchor value. The actual SC2 PortSet occupies
+        // StartPort + 1 through StartPort + multiplayerPortCount, inclusive.
+        var multiplayerPortFirst = request.StartPort + 1;
+        var multiplayerPortLast = request.StartPort + multiplayerPortCount;
+        if (participants.Any(p => p.GamePort >= multiplayerPortFirst && p.GamePort <= multiplayerPortLast))
             throw new InvalidOperationException("Participant listener ports cannot overlap the match multiplayer port block.");
 
         if (request.ObserverGamePort is < 1 or > 65535 ||
             participants.Any(p => p.GamePort == request.ObserverGamePort) ||
-            (request.ObserverGamePort >= request.StartPort && request.ObserverGamePort <= multiplayerPortLast))
+            (request.ObserverGamePort >= multiplayerPortFirst && request.ObserverGamePort <= multiplayerPortLast))
             throw new InvalidOperationException("The observer requires a distinct listener port outside the multiplayer port block.");
 
         var clients = new List<Sc2ClientProcessPlan>(participants.Length + 1)

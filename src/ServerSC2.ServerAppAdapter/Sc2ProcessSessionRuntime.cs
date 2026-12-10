@@ -745,11 +745,12 @@ public sealed class Sc2ProcessSessionRuntime : ISc2SessionRuntime, IAsyncDisposa
         // and Sc2ServerProfile so a future observer cannot collide with a lease.
         const int observerHostedMultiplayerPortCount = 7;
         if (request.StartPort < 1 ||
-            request.StartPort > 65535 - observerHostedMultiplayerPortCount + 1)
+            request.StartPort > 65535 - observerHostedMultiplayerPortCount)
             throw new InvalidOperationException("The match-level StartPort cannot reserve the observer and participant multiplayer port block.");
-        var multiplayerPortLast = request.StartPort + observerHostedMultiplayerPortCount - 1;
-        if (request.Participants.Any(p => p.GamePort >= request.StartPort && p.GamePort <= multiplayerPortLast) ||
-            (request.ObserverGamePort >= request.StartPort && request.ObserverGamePort <= multiplayerPortLast))
+        var multiplayerPortFirst = request.StartPort + 1;
+        var multiplayerPortLast = request.StartPort + observerHostedMultiplayerPortCount;
+        if (request.Participants.Any(p => p.GamePort >= multiplayerPortFirst && p.GamePort <= multiplayerPortLast) ||
+            (request.ObserverGamePort >= multiplayerPortFirst && request.ObserverGamePort <= multiplayerPortLast))
             throw new InvalidOperationException("SC2 listener ports cannot overlap the observer and participant multiplayer port block.");
     }
 
