@@ -1,10 +1,10 @@
 # ServerSC2 Pause Point
 
-## Current state — 2026-12-09
+## Current state — 2026-12-12
 
 - Active implementation branch: `development`; the only repository branches are `development` and `master`.
-- Latest implementation/evidence baseline: `a307e53469ab79d879759d9ae870545fcfcec214`.
-- Exact-head CI [#652](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/48474431733) passed on `a307e53469ab79d879759d9ae870545fcfcec214`: 47/47 C# contract checks, SC2 probe preflight, TRX adapter, Simulation Control Deck site contract, observer-registration script tests, and both .NET builds. The same head passed [Chromium browser preview #5](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/48474431765), including all five stations, arrival/replay, keyboard navigation, reduced motion, mobile layout, and no page errors. No public Pages deployment or live SC2 run was performed.
+- Latest implementation/evidence baseline: `2eaff61f2683da33a5039fa6835bc97c76067f5c`.
+- Exact-head CI [#654](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/48474770249) passed on `a307e53469ab79d879759d9ae870545fcfcec214`: 47/47 C# contract checks, SC2 probe preflight, TRX adapter, Simulation Control Deck site contract, observer-registration script tests, and both .NET builds. The same head passed [Chromium browser preview #7](https://github.com/TrentBest/TheSingularityWorkshop.ServerSC2/actions/runs/48474770316), including all five stations, arrival/replay, keyboard navigation, reduced motion, mobile layout, and no page errors. No public Pages deployment or live SC2 run was performed.
 - The upstream authoring inventory was refreshed against SingularityBot `development` head `003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb`; the full schema-driven hosted authoring gate remains blocked by missing upstream contracts, not by a missing ServerSC2 shadow model.
 - Batch-experiment and first-race-ladder documentation were reconciled with the current synthetic observer-assisted runtime; dated pre-integration notes are explicitly marked historical.
 - The production C# supervisor implements a synthetic-process-tested 1v1 candidate: two participant SC2 clients, two participant runners, a third observer SC2 client, and a separate host-pinned observer worker.
@@ -40,7 +40,7 @@ The latest completed exact-head implementation checkpoint is [CI #652](https://g
 - A complete real match reaches Ended and yields terminal results for both assigned participants.
 - SaveReplay, ReplayInfo metadata, result agreement, independent digest validation, and retained real replay bytes all succeed.
 - Process-tree cleanup is complete under real startup, timeout, cancellation, observer failure, and partial-start scenarios.
-- Browser/device acceptance and public Pages route are verified.
+- Broader browser/device acceptance and the public Pages route are verified. The bounded Chromium browser preview passed on the current exact source head.
 
 ## Observer package — approval remains required
 
@@ -56,8 +56,8 @@ The archive and executable were previously downloaded and verified. **The packag
 
 - The repository-owned [Simulation Control Deck](../site/index.html) is implemented with five stations: Topology, Lifecycle, Evidence, Workshop, and Archive. Its opening is silent, skippable/replayable, and reduced-motion aware.
 - The Pages workflow remains manual `workflow_dispatch`; CI validates the source contract but does not deploy it.
-- StoryBuilder's roster and Archive already identify ServerSC2 as the Match Operations Deck / Simulation Control Deck. The roster's readiness cell is stale: it still says exact-head validation is queued and links historical CI #571. The current source head and exact-head CI #640 are the latest owner-side evidence checkpoint; StoryBuilder has been asked to keep the destination Partial while refreshing its evidence pointer.
-- StoryBuilder owns shared narrative continuity and destination wayfinding. ServerSC2 owns the scene's technical truth, source, and evidence. Keep the destination marked Partial until live SC2, browser/device acceptance, and publication are independently verified.
+- StoryBuilder's roster and Archive already identify ServerSC2 as the Match Operations Deck / Simulation Control Deck. The roster's prior evidence pointer is stale. StoryBuilder was notified through [issue #21 coordination comment](https://github.com/TrentBest/StoryBuilder/issues/21#issuecomment-7661076107) to refresh the destination to exact-head CI #654 and Chromium browser preview #7 while retaining Partial readiness.
+- StoryBuilder owns shared narrative continuity and destination wayfinding. ServerSC2 owns the scene's technical truth, source, and evidence. Keep the destination marked Partial until live SC2 protocol/evidence gates, broader browser/device and public-route acceptance, observer package registration approval, and publication are independently verified.
 
 ## Next implementation gates
 
@@ -66,7 +66,7 @@ The archive and executable were previously downloaded and verified. **The packag
 3. **Terminal and replay proof.** Complete a real match; correlate both terminal results to the host-observed player IDs and immutable assignment; retain replay bytes; validate ReplayInfo map/game/build/results and digest.
 4. **Failure and cleanup proof.** Exercise partial startup, observer join failure, runner exit, timeout, cancellation, and shutdown on the pinned installation.
 5. **Broader domain capability.** Only after the 1v1 path is live-proven, define format-aware assignment/results, generic runner compatibility, and team/FFA/multi-team support with explicit tests. Do not infer these from the current 1v1 implementation.
-6. **Pages acceptance.** Perform browser/device checks and owner review; public deployment remains a separate manual approval.
+6. **Pages acceptance.** The bounded Chromium preview has passed; perform broader browser/device checks and owner review. Public deployment remains a separate manual approval.
 
 ## Ownership and authorization
 
