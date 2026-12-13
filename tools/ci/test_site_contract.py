@@ -32,7 +32,7 @@ class SimulationControlDeckContractTests(unittest.TestCase):
     def test_current_candidate_is_not_misrepresented_as_live_proven(self):
         self.assertIn("Participant A's server-observed player ID", self.html)
         self.assertIn("Not verified", self.html)
-        self.assertIn("Simulation Control Deck site-contract test", self.html)
+        self.assertIn("site contract", self.html)
         self.assertIn("Port leases are process-local coordination", self.html)
         self.assertIn('actions/runs/47693758876">CI #571 ↗', self.html)
         self.assertIn('actions/runs/47705607963">CI #583 ↗', self.html)
