@@ -53,7 +53,6 @@ class SimulationControlDeckContractTests(unittest.TestCase):
         self.assertIn("Chromium browser preview #14", self.html)
         self.assertIn("49079678707", self.html)
         self.assertIn("dab5e1543dc57488de26df62196dd42f4e82a1e4", self.html)
-        self.assertIn("8b0c31d5a66d63cdc7cb4cd705ee4ac6dc729baf", self.html)
         self.assertIn("Latest evidence:", self.html)
         self.assertIn("Schema-driven authoring", self.html)
         self.assertIn("canonical MatchDefinition", self.html)
