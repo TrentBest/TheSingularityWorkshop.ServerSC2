@@ -1,11 +1,17 @@
 # Upstream SingularityBot authoring contract inventory
 
 **Inspected branch:** `development`  
-**Inspected head:** [`003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb`](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/commit/003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb)  
-**Inspection date:** 2026-12-07  
+**Inspected head:** [`08beff9f88752774239321d5a660f06511678c29`](https://github.com/TrentBest/TheSingularityWorkshop.SingularityBot/commit/08beff9f88752774239321d5a660f06511678c29)  
+**Inspection date:** 2026-12-13  
 **Purpose:** record the exact upstream contract surface ServerSC2 can consume without duplicating bot-domain semantics.
 
 This is a source inventory, not a claim that the complete authoring GUI or hosted match workflow is ready. The inspection was performed against the current upstream `development` head, not a remembered snapshot.
+
+## Refresh against the current upstream development head
+
+The current upstream head is 144 commits beyond the previous inspected revision `003b4b7f6454e4b0988c3eb47da4f5ae10ff4efb`. A commit/tree comparison confirms that the authoring-core files used by this inventory (`BotDefinition.cs`, `BotDefinitionCatalog.cs`, `CommandLayerComposition.cs`, `CommandLayerSettingSchema.cs`, and `singularitybot-definition-v1.schema.json`) have not changed in that interval. The current tree still has no dedicated `MatchDefinition` type/schema or unified remote authoring-catalogue contract, so the blockers below remain applicable.
+
+The upstream repository has added `docs/experience/` and a StoryBuilder experience brief for the **SingularityBot Operations Cockpit**. Its destination record classifies the battlefield projection and handoff as illustrative, labels the destination `candidate-not-deployed`, and explicitly says no live match endpoint is configured. This is a separate visitor/inspection experience, not evidence that the missing MatchDefinition, catalogue-discovery, proposal-validation, persistence, or ServerSC2 launch API contracts have been delivered. The newer production-action coordinator and local-match launcher work also do not change the authoring-envelope ownership boundary.
 
 ## Confirmed upstream foundations
 
